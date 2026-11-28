@@ -89,30 +89,54 @@ describe('PlayerControls', () => {
     expect(screen.getByRole('button', { name: /^(reproducir|pausar)$/i })).toBeInTheDocument()
   })
 
-  it('offers "Escuchar acordes" next to the metronome, only with smart autoscroll', async () => {
+  it('offers the metronome and "Escuchar acordes" from the start, without waiting for the autoscroll or Play', async () => {
     const onToggleChordSound = vi.fn()
-    const { rerender } = render(
-      <PlayerControls {...defaultProps} chordSoundEnabled={false} onToggleChordSound={onToggleChordSound} />
+    const onToggleMetronomeSound = vi.fn()
+    render(
+      <PlayerControls
+        {...defaultProps}
+        autoScrollEnabled={false}
+        isPlaying={false}
+        metronomeSoundEnabled={false}
+        onToggleMetronomeSound={onToggleMetronomeSound}
+        chordSoundEnabled={false}
+        onToggleChordSound={onToggleChordSound}
+      />
     )
-    expect(screen.queryByRole('button', { name: 'Escuchar acordes' })).toBeNull()
+    expect(screen.getByTitle('Activar autoscroll')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByTitle('Activar sonido del metrónomo'))
+    expect(onToggleMetronomeSound).toHaveBeenCalledTimes(1)
+
+    const toggle = screen.getByRole('button', { name: 'Escuchar acordes' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(toggle)
+    expect(onToggleChordSound).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the state of the metronome and of the chord sound, with the autoscroll on or off', () => {
+    const { rerender } = render(
+      <PlayerControls {...defaultProps} metronomeSoundEnabled chordSoundEnabled onToggleChordSound={vi.fn()} />
+    )
+    expect(screen.getByTitle('Silenciar metrónomo')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Escuchar acordes' })).toHaveAttribute('aria-pressed', 'true')
 
     rerender(
       <PlayerControls
         {...defaultProps}
         autoScrollEnabled
+        metronomeSoundEnabled={false}
         chordSoundEnabled={false}
-        onToggleChordSound={onToggleChordSound}
+        onToggleChordSound={vi.fn()}
       />
     )
-    const toggle = screen.getByRole('button', { name: 'Escuchar acordes' })
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    await userEvent.click(toggle)
-    expect(onToggleChordSound).toHaveBeenCalledTimes(1)
+    expect(screen.getByTitle('Activar sonido del metrónomo')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Escuchar acordes' })).toHaveAttribute('aria-pressed', 'false')
+  })
 
-    rerender(
-      <PlayerControls {...defaultProps} autoScrollEnabled chordSoundEnabled onToggleChordSound={onToggleChordSound} />
-    )
-    expect(screen.getByRole('button', { name: 'Escuchar acordes' })).toHaveAttribute('aria-pressed', 'true')
+  it('does not offer "Escuchar acordes" where chord sound is not available', () => {
+    render(<PlayerControls {...defaultProps} onToggleChordSound={undefined} />)
+    expect(screen.queryByRole('button', { name: 'Escuchar acordes' })).toBeNull()
   })
 
   it('should toggle play/pause when play button is clicked', async () => {
