@@ -5,23 +5,28 @@ import { useSetlist } from '~/hooks/useSetlist'
 import { SongPlayerContent } from '~/components/player/SongPlayerContent'
 import { useCarriedBarToggles } from '~/hooks/useCarriedBarToggles'
 import { routeHelpers } from '~/lib/routes'
+import { PLAYER_PANEL_TABS, type PlayerPanelTab } from '~/components/player/PlayerSidePanel'
 
 export const Route = createFileRoute('/setlists/$setlistId/play')({
-  validateSearch: (search: Record<string, unknown>): { index?: number } => {
+  /** `?index=N` opens that song; `?panel=edit` opens its side panel on that tab (once). */
+  validateSearch: (search: Record<string, unknown>): { index?: number; panel?: PlayerPanelTab } => {
+    const result: { index?: number; panel?: PlayerPanelTab } = {}
     const index = search?.index
     if (typeof index === 'string') {
       const parsed = parseInt(index, 10)
-      if (!Number.isNaN(parsed) && parsed >= 0) return { index: parsed }
+      if (!Number.isNaN(parsed) && parsed >= 0) result.index = parsed
+    } else if (typeof index === 'number' && index >= 0) {
+      result.index = index
     }
-    if (typeof index === 'number' && index >= 0) return { index }
-    return {}
+    if (PLAYER_PANEL_TABS.some((tab) => tab.id === search?.panel)) result.panel = search.panel as PlayerPanelTab
+    return result
   },
   component: SetlistPlayPage
 })
 
 function SetlistPlayPage() {
   const { setlistId } = Route.useParams()
-  const { index: searchIndex } = Route.useSearch()
+  const { index: searchIndex, panel: searchPanel } = Route.useSearch()
   const navigate = useNavigate()
   const { setlist, songs, isLoading } = useSetlist(setlistId)
 
@@ -43,11 +48,24 @@ function SetlistPlayPage() {
     }
   }, [searchIndex, songs.length])
 
+  // The panel is opened once, on the song the address points at; the address then goes
+  // back to the plain one so a reload or a shared link doesn't reopen it.
+  const [panelForIndex, setPanelForIndex] = useState(() => (searchPanel ? { index: searchIndex ?? 0, panel: searchPanel } : null))
+  useEffect(() => {
+    if (searchPanel && songs.length > 0) {
+      void navigate({
+        ...routeHelpers.setlistPlay(setlistId, searchIndex),
+        replace: true,
+      })
+    }
+  }, [searchPanel, songs.length, searchIndex, setlistId, navigate])
+
   const currentSong = songs[currentIndex]
   const nextSong = songs[currentIndex + 1]
 
   const handlePrevious = useCallback(() => {
     if (currentIndex > 0) {
+      setPanelForIndex(null)
       setCurrentIndex(currentIndex - 1)
       setAutoStartIndex(null)
     }
@@ -56,6 +74,7 @@ function SetlistPlayPage() {
   const handleNext = useCallback(
     (options?: { autoStart?: boolean }) => {
       if (currentIndex < songs.length - 1) {
+        setPanelForIndex(null)
         setCurrentIndex(currentIndex + 1)
         setAutoStartIndex(options?.autoStart ? currentIndex + 1 : null)
       }
@@ -103,6 +122,7 @@ function SetlistPlayPage() {
         >
           <SongPlayerContent
             song={currentSong}
+            initialPanelTab={panelForIndex && panelForIndex.index === currentIndex ? panelForIndex.panel : undefined}
             setlistContext={{
               setlistId,
               setlistName: setlist.name,

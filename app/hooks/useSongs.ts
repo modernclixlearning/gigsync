@@ -87,6 +87,8 @@ export function useSongLibrary(): UseSongLibraryReturn {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['songs'] })
+      // The songs a setlist shows (and plays) come from their own query.
+      queryClient.invalidateQueries({ queryKey: ['setlist-songs'] })
     }
   })
 
@@ -239,6 +241,9 @@ export function useSong(songId: string): UseSongReturn {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['song', songId] })
       queryClient.invalidateQueries({ queryKey: ['songs'] })
+      // The songs a setlist shows (and plays) come from their own query: without this,
+      // what is written in the player of a setlist is saved but not shown.
+      queryClient.invalidateQueries({ queryKey: ['setlist-songs'] })
     }
   })
 

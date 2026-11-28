@@ -107,6 +107,30 @@ describe('SongForm', () => {
     expect(onSubmit).toHaveBeenCalledWith(['d', 'a', 'b'])
   })
 
+  it('offers a new song, created straight into the setlist, only when it can', async () => {
+    const onCreateNew = vi.fn()
+    const { unmount } = wrap(<SongForm onSubmit={() => {}} onCancel={() => {}} />)
+    expect(screen.queryByRole('button', { name: /Nueva canción/ })).toBeNull()
+    unmount()
+
+    wrap(<SongForm onSubmit={() => {}} onCreateNew={onCreateNew} onCancel={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /Nueva canción/ }))
+    expect(onCreateNew).toHaveBeenCalledTimes(1)
+  })
+
+  it('the new-song button waits while the song is being created', () => {
+    wrap(<SongForm onSubmit={() => {}} onCreateNew={() => {}} isCreatingNew onCancel={() => {}} />)
+    expect((screen.getByRole('button', { name: /Nueva canción/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('shows the key next to the artist and leaves out a duration of 0:00', async () => {
+    wrap(<SongForm onSubmit={() => {}} onCancel={() => {}} />)
+    const alfa = await row('Alfa')
+    expect(alfa.textContent).toContain('Uno · C')
+    expect(alfa.textContent).toContain('120 BPM')
+    expect(alfa.textContent).toContain('3:00')
+  })
+
   it('still adds just one', async () => {
     const onSubmit = vi.fn()
     wrap(<SongForm onSubmit={onSubmit} onCancel={() => {}} />)
