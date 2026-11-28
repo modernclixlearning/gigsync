@@ -125,17 +125,26 @@ export function normalizeTypedChord(text: string): string | null {
   return isValidChord(chord) ? chord : null
 }
 
+/** A beats token: a pure number ("2", "0.5", "1.5"). */
+function parseBeats(token: string): number | null {
+  const n = parseFloat(token)
+  return !isNaN(n) && String(n) === token ? n : null
+}
+
 /**
- * Parse a single chord-bar segment, supporting optional beat count and pickup label.
+ * Parse one segment between bar lines into its chords.
  *
  * Accepted formats:
- *   "Am"              → { chord: 'Am' }
- *   "F 3"             → { chord: 'F', beats: 3 }
- *   "F 3 (It's the)"  → { chord: 'F', beats: 3, label: "It's the" }
+ *   "Am"              → Am
+ *   "F 3"             → F for 3 beats
+ *   "F 3 (It's the)"  → F for 3 beats, with a pickup label
+ *   "A 3 D 3"         → A for 3 beats, then D for 3 beats (the same as "A 3 | D 3")
  *
- * Returns null if the segment cannot be parsed as a valid chord bar.
+ * Several chords in one segment must each say their beats, since otherwise
+ * there is no telling how the bar is split. Returns null if the segment is not
+ * made of chords.
  */
-function parseChordBarPart(part: string): ChordBar | null {
+function parseChordBarPart(part: string): ChordBar[] | null {
   let s = part.trim()
   if (!s) return null
 
@@ -147,31 +156,37 @@ function parseChordBarPart(part: string): ChordBar | null {
     s = s.slice(0, labelMatch.index).trim()
   }
 
-  // Split remainder into tokens: chord [beats]
-  const tokens = s.split(/\s+/)
-  if (tokens.length === 0 || !tokens[0]) return null
+  // Tokens: chord [beats] chord [beats] …
+  const tokens = s.split(/\s+/).filter(Boolean)
+  if (tokens.length === 0) return null
 
-  const chord = tokens[0]
-  if (!isValidChord(chord)) return null
-
-  let beats: number | undefined
-  if (tokens.length >= 2) {
-    const n = parseFloat(tokens[1])
-    // Must be a pure numeric token (integer or decimal, e.g. "2", "0.5", "1.5")
-    if (!isNaN(n) && String(n) === tokens[1] && tokens.length === 2) {
+  const bars: ChordBar[] = []
+  let i = 0
+  while (i < tokens.length) {
+    const chord = tokens[i]
+    if (!isValidChord(chord)) return null
+    i++
+    let beats: number | undefined
+    if (i < tokens.length && !isValidChord(tokens[i])) {
+      const n = parseBeats(tokens[i])
+      // Unexpected token that is neither a chord nor a number: not a chord bar
+      if (n === null) return null
       beats = n
-    } else {
-      // Unexpected extra tokens — not a valid chord bar part
-      return null
+      i++
     }
+    bars.push({ chord, ...(beats !== undefined && { beats }) })
   }
 
-  return { chord, ...(beats !== undefined && { beats }), ...(label && { label }) }
+  // Several chords in one segment: each needs its beats to know how the bar is split.
+  if (bars.length > 1 && bars.some((bar) => bar.beats === undefined)) return null
+
+  if (label) bars[bars.length - 1].label = label
+  return bars
 }
 
 /**
  * Parse a line of chord bars: "Am | G | C | F |" or "Am | G | C | F | x4"
- * Supports partial-bar syntax: "F 3" (F for 3 beats) and pickup labels: "F 3 (It's the)"
+ * Supports partial-bar syntax: "F 3" (F for 3 beats), several chords in one bar: "A 3 D 3", and pickup labels: "F 3 (It's the)"
  * @returns Array of chord bars and optional repeat count
  */
 export function parseChordBars(line: string): { bars: ChordBar[]; repeatCount?: number } | null {
@@ -198,9 +213,9 @@ export function parseChordBars(line: string): { bars: ChordBar[]; repeatCount?: 
   // Parse each part as a chord bar (with optional beats/label)
   const bars: ChordBar[] = []
   for (const part of parts) {
-    const bar = parseChordBarPart(part)
-    if (bar) {
-      bars.push(bar)
+    const partBars = parseChordBarPart(part)
+    if (partBars) {
+      bars.push(...partBars)
     } else if (part.trim()) {
       // Non-empty part that doesn't parse → not a chord-only line
       return null
