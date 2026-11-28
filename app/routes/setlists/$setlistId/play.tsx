@@ -3,6 +3,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useSetlist } from '~/hooks/useSetlist'
 import { SongPlayerContent } from '~/components/player/SongPlayerContent'
+import { useCarriedBarToggles } from '~/hooks/useCarriedBarToggles'
 import { routeHelpers } from '~/lib/routes'
 
 export const Route = createFileRoute('/setlists/$setlistId/play')({
@@ -32,6 +33,8 @@ function SetlistPlayPage() {
   const [currentIndex, setCurrentIndex] = useState(initialIndex)
   /** Index reached by auto-advance — that song starts by itself. */
   const [autoStartIndex, setAutoStartIndex] = useState<number | null>(null)
+  // The bar buttons (show chords, metronome and chord sound) carry over from song to song.
+  const barToggles = useCarriedBarToggles()
 
   // Sync currentIndex when search param changes (e.g. direct navigation)
   useEffect(() => {
@@ -109,7 +112,9 @@ function SetlistPlayPage() {
               onPrevious: handlePrevious,
               onNext: handleNext,
               onExit: handleExit,
-              autoStart: autoStartIndex === currentIndex
+              autoStart: autoStartIndex === currentIndex,
+              barToggles: barToggles.toggles,
+              onBarTogglesChange: barToggles.onChange
             }}
           />
         </motion.div>

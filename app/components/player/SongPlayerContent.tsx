@@ -12,7 +12,7 @@ import {
   displayChordSpelling,
   transposeChord,
 } from '~/lib/chordpro'
-import { useSong, useSongPlayer } from '~/hooks/useSongs'
+import { useSong, useSongPlayer, type PlayerBarToggles } from '~/hooks/useSongs'
 import { useSetlist } from '~/hooks/useSetlist'
 import { useSmartAutoScroll } from '~/hooks/useSmartAutoScroll'
 import { useMIDITransportSync } from '~/hooks/useMIDITransportSync'
@@ -72,6 +72,14 @@ export interface SetlistContext {
   onExit: () => void
   /** This song was reached by auto-advance: start it with the count-in on load. */
   autoStart?: boolean
+  /**
+   * The controls-bar buttons (show chords, autoscroll, metronome sound, chord sound) as the
+   * previous song left them, so the whole setlist plays with the same ones on.
+   * Undefined for the first song: it starts with the defaults.
+   */
+  barToggles?: Partial<PlayerBarToggles>
+  /** Called whenever one of those buttons changes. */
+  onBarTogglesChange?: (toggles: PlayerBarToggles) => void
 }
 
 export interface SongPlayerContentProps {
@@ -95,7 +103,14 @@ export function SongPlayerContent({
   initialPanelTab,
   onDelete
 }: SongPlayerContentProps) {
-  const player = useSongPlayer()
+  const player = useSongPlayer(setlistContext?.barToggles)
+
+  // Report the bar buttons to the setlist so the next song opens with the same ones.
+  const onBarTogglesChange = setlistContext?.onBarTogglesChange
+  const { showChords, isAutoScrollEnabled, metronomeSoundEnabled, chordSoundEnabled } = player.state
+  useEffect(() => {
+    onBarTogglesChange?.({ showChords, isAutoScrollEnabled, metronomeSoundEnabled, chordSoundEnabled })
+  }, [onBarTogglesChange, showChords, isAutoScrollEnabled, metronomeSoundEnabled, chordSoundEnabled])
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const { incrementPlayCount, updateSong } = useSong(song.id)
   const { settings, updateSettings, updatePlayerSettings } = useSettings()

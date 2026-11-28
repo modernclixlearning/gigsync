@@ -305,8 +305,17 @@ export interface UseSongPlayerReturn {
   setTextAlign: (align: SongTextAlign) => void
 }
 
-export function useSongPlayer(): UseSongPlayerReturn {
-  const [state, setState] = useState<SongPlayerState>({
+/**
+ * The buttons of the controls bar that a setlist carries from one song to the
+ * next. The sound ones only show with the autoscroll on, so it goes with them.
+ */
+export type PlayerBarToggles = Pick<
+  SongPlayerState,
+  'showChords' | 'isAutoScrollEnabled' | 'metronomeSoundEnabled' | 'chordSoundEnabled'
+>
+
+export function useSongPlayer(initial?: Partial<PlayerBarToggles>): UseSongPlayerReturn {
+  const [state, setState] = useState<SongPlayerState>(() => ({
     isPlaying: false,
     currentPosition: 0,
     autoScrollSpeed: 50,
@@ -331,8 +340,9 @@ export function useSongPlayer(): UseSongPlayerReturn {
     chordBgColor: null,
     backgroundColor: null,
     lyricsTextColor: null,
-    textAlign: 'left'
-  })
+    textAlign: 'left',
+    ...initial
+  }))
 
   const play = useCallback(async () => {
     if (Tone.context.state !== 'running') {
