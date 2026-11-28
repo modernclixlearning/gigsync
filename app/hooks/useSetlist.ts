@@ -7,6 +7,8 @@ export interface UseSetlistReturn {
   songs: Song[]
   isLoading: boolean
   addSong: (songId: string) => Promise<void>
+  /** Adds several songs at once, at the end and in the order given; the ones already in the setlist are skipped. */
+  addSongs: (songIds: string[]) => Promise<void>
   removeSong: (songId: string) => Promise<void>
   reorderSongs: (songIds: string[]) => Promise<void>
   updateSetlist: (data: UpdateSetlistInput) => Promise<void>
@@ -61,6 +63,34 @@ export function useSetlist(setlistId: string): UseSetlistReturn {
       await db.setlists.update(setlistId, {
         songIds: newSongIds,
         totalDuration: newDuration
+      } as any)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['setlist', setlistId] })
+      queryClient.invalidateQueries({ queryKey: ['setlists'] })
+    }
+  })
+
+  // Mutation: Add several songs in one write
+  const addSongsMutation = useMutation({
+    mutationFn: async (songIds: string[]) => {
+      if (!setlist) {
+        throw new Error('Setlist not found')
+      }
+
+      const wanted = songIds.filter((id, index) => songIds.indexOf(id) === index && !setlist.songIds.includes(id))
+      if (wanted.length === 0) return
+
+      const found = await db.songs.bulkGet(wanted)
+      const missingSongs = wanted.filter((id, index) => !found[index])
+      if (missingSongs.length > 0) {
+        throw new Error(`Some songs not found: ${missingSongs.join(', ')}`)
+      }
+
+      const added = found.reduce((sum, song) => sum + (song?.duration ?? 0), 0)
+      await db.setlists.update(setlistId, {
+        songIds: [...setlist.songIds, ...wanted],
+        totalDuration: setlist.totalDuration + added
       } as any)
     },
     onSuccess: () => {
@@ -150,6 +180,7 @@ export function useSetlist(setlistId: string): UseSetlistReturn {
     songs,
     isLoading: isLoadingSetlist || isLoadingSongs,
     addSong: addSongMutation.mutateAsync,
+    addSongs: addSongsMutation.mutateAsync,
     removeSong: removeSongMutation.mutateAsync,
     reorderSongs: reorderMutation.mutateAsync,
     updateSetlist: updateMutation.mutateAsync

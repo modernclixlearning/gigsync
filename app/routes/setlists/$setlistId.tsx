@@ -32,7 +32,7 @@ function SetlistRoute() {
 function SetlistDetailPage() {
   const { setlistId } = Route.useParams()
   const navigate = useNavigate()
-  const { setlist, songs, isLoading, removeSong, reorderSongs, addSong, updateSetlist } = useSetlist(setlistId)
+  const { setlist, songs, isLoading, removeSong, reorderSongs, addSongs, updateSetlist } = useSetlist(setlistId)
   const { deleteSetlist } = useSetlists()
   const [showAddSong, setShowAddSong] = useState(false)
   const [showEditForm, setShowEditForm] = useState(false)
@@ -77,20 +77,13 @@ function SetlistDetailPage() {
     }
   }
 
-  const handleAddSong = async (songId: string) => {
+  const handleAddSongs = async (songIds: string[]) => {
     try {
       setError(null)
-      // Validate song exists
-      const { db } = await import('~/lib/db')
-      const song = await db.songs.get(songId)
-      if (!song) {
-        setError('No se encontró la canción')
-        return
-      }
-      await addSong(songId)
+      await addSongs(songIds)
       setShowAddSong(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo añadir la canción')
+      setError(err instanceof Error ? err.message : 'No se pudieron añadir las canciones')
     }
   }
 
@@ -185,11 +178,11 @@ function SetlistDetailPage() {
         <EmptyState
           icon={<ListMusic className="w-8 h-8" />}
           title="Este setlist está vacío"
-          description="Añade canciones de tu repertorio y arrástralas para ordenarlas."
+          description="Añade canciones de tu repertorio, todas las que quieras de una vez, y arrástralas para ordenarlas."
           action={
             <button type="button" onClick={() => setShowAddSong(true)} className={buttonClass('primary')}>
               <Plus className="w-4 h-4" />
-              Añadir canción
+              Añadir canciones
             </button>
           }
         />
@@ -231,7 +224,7 @@ function SetlistDetailPage() {
       {showAddSong && (
         <SongForm
           excludeSongIds={setlist.songIds}
-          onSubmit={handleAddSong}
+          onSubmit={handleAddSongs}
           onCancel={() => setShowAddSong(false)}
         />
       )}
