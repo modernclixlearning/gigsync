@@ -146,21 +146,20 @@ export function PlayerControls({
             </span>
           </ControlButton>
 
-          {autoScrollEnabled && (
-            <ControlButton
-              onClick={onToggleMetronomeSound}
-              active={metronomeSoundEnabled}
-              title={metronomeSoundEnabled ? 'Silenciar metrónomo' : 'Activar sonido del metrónomo'}
-            >
-              {metronomeSoundEnabled ? (
-                <Volume2 className="w-5 h-5" />
-              ) : (
-                <VolumeX className="w-5 h-5" />
-              )}
-            </ControlButton>
-          )}
+          {/* Always there: Play turns the autoscroll on, so what they say is what sounds from the first Play. */}
+          <ControlButton
+            onClick={onToggleMetronomeSound}
+            active={metronomeSoundEnabled}
+            title={metronomeSoundEnabled ? 'Silenciar metrónomo' : 'Activar sonido del metrónomo'}
+          >
+            {metronomeSoundEnabled ? (
+              <Volume2 className="w-5 h-5" />
+            ) : (
+              <VolumeX className="w-5 h-5" />
+            )}
+          </ControlButton>
 
-          {autoScrollEnabled && onToggleChordSound && (
+          {onToggleChordSound && (
             <ControlButton
               onClick={onToggleChordSound}
               active={chordSoundEnabled}
