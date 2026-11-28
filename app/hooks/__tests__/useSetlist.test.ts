@@ -8,19 +8,29 @@ const state = vi.hoisted(() => ({
   songs: {} as Record<string, unknown>,
   setlist: null as unknown,
   update: null as unknown as ReturnType<typeof import('vitest').vi.fn>,
+  add: null as unknown as ReturnType<typeof import('vitest').vi.fn>,
+  bulkDelete: null as unknown as ReturnType<typeof import('vitest').vi.fn>,
 }))
 
 vi.mock('~/lib/db', () => {
   state.update = vi.fn(async () => 1)
+  state.add = vi.fn(async () => 'id')
+  state.bulkDelete = vi.fn(async () => undefined)
   return {
     db: {
-      songs: { bulkGet: async (ids: string[]) => ids.map((id) => state.songs[id]), get: async (id: string) => state.songs[id] },
+      songs: {
+        bulkGet: async (ids: string[]) => ids.map((id) => state.songs[id]),
+        get: async (id: string) => state.songs[id],
+        add: (...args: unknown[]) => (state.add as any)(...args),
+        bulkDelete: (...args: unknown[]) => (state.bulkDelete as any)(...args),
+      },
       setlists: { get: async () => state.setlist, update: state.update },
     },
   }
 })
 
 import { useSetlist } from '../useSetlist'
+import { NEW_SONG_TITLE } from '~/lib/newSong'
 
 const song = (id: string, duration: number): Song => ({
   id, title: id, artist: '', bpm: 120, key: 'C', timeSignature: '4/4', duration, lyrics: '', tags: [],
@@ -68,5 +78,63 @@ describe('useSetlist.addSongs', () => {
     expect(state.update).not.toHaveBeenCalled()
     await expect(result.current.addSongs(['zzz'])).rejects.toThrow(/not found/)
     expect(state.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('useSetlist.addNewSong', () => {
+  beforeEach(() => {
+    state.update.mockClear()
+    state.add.mockClear()
+    state.songs = { a: song('a', 100), b: song('b', 200) }
+    state.setlist = { id: 'sl', name: 'Set', songIds: ['a', 'b'], totalDuration: 300, createdAt: new Date() } satisfies Setlist
+  })
+
+  it('creates a blank song and puts it at the end of the setlist, giving back its place', async () => {
+    const { result } = setup()
+    await waitFor(() => expect(result.current.setlist).not.toBeNull())
+    let created: { songId: string; index: number } | undefined
+    await act(async () => {
+      created = await result.current.addNewSong()
+    })
+    expect(created?.index).toBe(2)
+    expect(state.add).toHaveBeenCalledTimes(1)
+    const stored = (state.add.mock.calls[0] as unknown[])[0] as Song
+    expect(stored.id).toBe(created?.songId)
+    expect(stored.title).toBe(NEW_SONG_TITLE)
+    expect(stored.lyrics).toBe('')
+    expect(state.update).toHaveBeenCalledWith('sl', { songIds: ['a', 'b', created?.songId] })
+  })
+})
+
+describe('useSetlist.discardUntouchedNewSongs', () => {
+  const blank = (id: string): Song => ({ ...song(id, 0), title: NEW_SONG_TITLE })
+
+  beforeEach(() => {
+    state.update.mockClear()
+    state.bulkDelete.mockClear()
+  })
+
+  it('takes the blank new songs out of the setlist and deletes them, keeping the rest', async () => {
+    state.songs = { a: song('a', 100), n1: blank('n1'), b: song('b', 200) }
+    state.setlist = { id: 'sl', name: 'Set', songIds: ['a', 'n1', 'b'], totalDuration: 300, createdAt: new Date() } satisfies Setlist
+    const { result } = setup()
+    await waitFor(() => expect(result.current.setlist).not.toBeNull())
+    await act(async () => {
+      await result.current.discardUntouchedNewSongs()
+    })
+    expect(state.update).toHaveBeenCalledWith('sl', { songIds: ['a', 'b'], totalDuration: 300 })
+    expect(state.bulkDelete).toHaveBeenCalledWith(['n1'])
+  })
+
+  it('keeps a new song once something was written in it', async () => {
+    state.songs = { a: song('a', 100), n1: { ...blank('n1'), lyrics: '[C]Hola' }, n2: { ...blank('n2'), title: 'Mi tema' } }
+    state.setlist = { id: 'sl', name: 'Set', songIds: ['a', 'n1', 'n2'], totalDuration: 100, createdAt: new Date() } satisfies Setlist
+    const { result } = setup()
+    await waitFor(() => expect(result.current.setlist).not.toBeNull())
+    await act(async () => {
+      await result.current.discardUntouchedNewSongs()
+    })
+    expect(state.update).not.toHaveBeenCalled()
+    expect(state.bulkDelete).not.toHaveBeenCalled()
   })
 })

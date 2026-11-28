@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, useChildMatches, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ListMusic, Pencil, Play, Plus, Share2, Trash2 } from 'lucide-react'
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -32,9 +32,10 @@ function SetlistRoute() {
 function SetlistDetailPage() {
   const { setlistId } = Route.useParams()
   const navigate = useNavigate()
-  const { setlist, songs, isLoading, removeSong, reorderSongs, addSongs, updateSetlist } = useSetlist(setlistId)
+  const { setlist, songs, isLoading, removeSong, reorderSongs, addSongs, addNewSong, discardUntouchedNewSongs, updateSetlist } = useSetlist(setlistId)
   const { deleteSetlist } = useSetlists()
   const [showAddSong, setShowAddSong] = useState(false)
+  const [isCreatingNew, setIsCreatingNew] = useState(false)
   const [showEditForm, setShowEditForm] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showShare, setShowShare] = useState(false)
@@ -84,6 +85,33 @@ function SetlistDetailPage() {
       setShowAddSong(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron añadir las canciones')
+    }
+  }
+
+  // Back in the setlist: a blank song created from here and never written in is not left behind.
+  const hasCleanedUpRef = useRef(false)
+  const isSetlistLoaded = !!setlist
+  useEffect(() => {
+    if (!isSetlistLoaded || hasCleanedUpRef.current) return
+    hasCleanedUpRef.current = true
+    void discardUntouchedNewSongs().catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSetlistLoaded])
+
+  // A new song goes straight into this setlist and opens in the setlist player with
+  // the Editar panel, so it is written without leaving the setlist.
+  const handleCreateNewSong = async () => {
+    if (isCreatingNew) return
+    try {
+      setError(null)
+      setIsCreatingNew(true)
+      const { index } = await addNewSong()
+      setShowAddSong(false)
+      navigate({ ...routeHelpers.setlistPlay(setlistId, index), search: { index, panel: 'edit' as const } })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo crear la canción')
+    } finally {
+      setIsCreatingNew(false)
     }
   }
 
@@ -225,6 +253,8 @@ function SetlistDetailPage() {
         <SongForm
           excludeSongIds={setlist.songIds}
           onSubmit={handleAddSongs}
+          onCreateNew={handleCreateNewSong}
+          isCreatingNew={isCreatingNew}
           onCancel={() => setShowAddSong(false)}
         />
       )}

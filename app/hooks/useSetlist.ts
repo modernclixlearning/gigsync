@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { db } from '~/lib/db'
+import { buildBlankSong, isUntouchedNewSong } from '~/lib/newSong'
 import type { Setlist, Song, UpdateSetlistInput } from '~/types'
 
 export interface UseSetlistReturn {
@@ -9,6 +10,17 @@ export interface UseSetlistReturn {
   addSong: (songId: string) => Promise<void>
   /** Adds several songs at once, at the end and in the order given; the ones already in the setlist are skipped. */
   addSongs: (songIds: string[]) => Promise<void>
+  /**
+   * Creates a blank song and puts it at the end of the setlist in one step, so
+   * it can be written without leaving the setlist. Gives back its id and its
+   * place (0-based) in the setlist.
+   */
+  addNewSong: () => Promise<{ songId: string; index: number }>
+  /**
+   * Takes out of the setlist (and deletes) the blank songs created from it that
+   * nobody wrote anything in; run when coming back to the setlist.
+   */
+  discardUntouchedNewSongs: () => Promise<void>
   removeSong: (songId: string) => Promise<void>
   reorderSongs: (songIds: string[]) => Promise<void>
   updateSetlist: (data: UpdateSetlistInput) => Promise<void>
@@ -99,6 +111,47 @@ export function useSetlist(setlistId: string): UseSetlistReturn {
     }
   })
 
+  // Mutation: Create a blank song straight into this setlist
+  const addNewSongMutation = useMutation({
+    mutationFn: async (): Promise<{ songId: string; index: number }> => {
+      if (!setlist) {
+        throw new Error('Setlist not found')
+      }
+      const song = buildBlankSong(crypto.randomUUID())
+      await db.songs.add(song)
+      await db.setlists.update(setlistId, { songIds: [...setlist.songIds, song.id] } as any)
+      return { songId: song.id, index: setlist.songIds.length }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['setlist', setlistId] })
+      queryClient.invalidateQueries({ queryKey: ['setlists'] })
+      queryClient.invalidateQueries({ queryKey: ['songs'] })
+    }
+  })
+
+  // Mutation: Throw away the blank songs nobody wrote in
+  const discardUntouchedMutation = useMutation({
+    mutationFn: async () => {
+      const current = await db.setlists.get(setlistId)
+      if (!current || current.songIds.length === 0) return
+      const found = await db.songs.bulkGet(current.songIds)
+      const blank = found.filter((song): song is Song => !!song && isUntouchedNewSong(song))
+      if (blank.length === 0) return
+      const blankIds = new Set(blank.map((song) => song.id))
+      const removed = blank.reduce((sum, song) => sum + (song.duration ?? 0), 0)
+      await db.setlists.update(setlistId, {
+        songIds: current.songIds.filter((id: string) => !blankIds.has(id)),
+        totalDuration: Math.max(0, current.totalDuration - removed)
+      } as any)
+      await db.songs.bulkDelete([...blankIds])
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['setlist', setlistId] })
+      queryClient.invalidateQueries({ queryKey: ['setlists'] })
+      queryClient.invalidateQueries({ queryKey: ['songs'] })
+    }
+  })
+
   // Mutation: Remove song
   const removeSongMutation = useMutation({
     mutationFn: async (songId: string) => {
@@ -181,6 +234,8 @@ export function useSetlist(setlistId: string): UseSetlistReturn {
     isLoading: isLoadingSetlist || isLoadingSongs,
     addSong: addSongMutation.mutateAsync,
     addSongs: addSongsMutation.mutateAsync,
+    addNewSong: addNewSongMutation.mutateAsync,
+    discardUntouchedNewSongs: discardUntouchedMutation.mutateAsync,
     removeSong: removeSongMutation.mutateAsync,
     reorderSongs: reorderMutation.mutateAsync,
     updateSetlist: updateMutation.mutateAsync

@@ -9,6 +9,26 @@ import type { CreateSongInput, Song } from '~/types'
 
 export const NEW_SONG_TITLE = 'Nueva canción'
 
+/** A blank song ready to store: what "Add song" saves before the first edit. */
+export function buildBlankSong(id: string, now: Date = new Date()): Song {
+  const input = blankSongInput()
+  return {
+    id,
+    title: input.title,
+    artist: input.artist,
+    bpm: input.bpm ?? 120,
+    key: input.key ?? 'C',
+    timeSignature: input.timeSignature ?? '4/4',
+    duration: input.duration ?? 0,
+    lyrics: input.lyrics ?? '',
+    tags: input.tags ?? [],
+    notes: input.notes,
+    timesPlayed: 0,
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
 export function blankSongInput(): CreateSongInput {
   return {
     title: NEW_SONG_TITLE,
