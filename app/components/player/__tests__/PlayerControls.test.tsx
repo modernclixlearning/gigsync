@@ -248,15 +248,56 @@ describe('PlayerControls', () => {
     expect(toggle()).toBeEnabled()
   })
 
-  it('shows "next song" only when there is one', async () => {
-    const user = userEvent.setup()
-    const onNextSong = vi.fn()
-    const { rerender } = render(<PlayerControls {...defaultProps} />)
-    expect(screen.queryByRole('button', { name: 'Siguiente canción' })).toBeNull()
+  describe('previous / next song of a setlist', () => {
+    const prev = () => screen.queryByRole('button', { name: 'Canción anterior' })
+    const next = () => screen.queryByRole('button', { name: 'Siguiente canción' })
 
-    rerender(<PlayerControls {...defaultProps} onNextSong={onNextSong} />)
-    await user.click(screen.getByRole('button', { name: 'Siguiente canción' }))
-    expect(onNextSong).toHaveBeenCalledTimes(1)
+    it('are not there outside a setlist', () => {
+      render(<PlayerControls {...defaultProps} />)
+      expect(prev()).toBeNull()
+      expect(next()).toBeNull()
+    })
+
+    it('sit either side of the transport: previous before "Desde el inicio", next after the count-in', () => {
+      render(<PlayerControls {...defaultProps} setlistNav={{ onPreviousSong: vi.fn(), onNextSong: vi.fn() }} />)
+      const order = [
+        prev(),
+        screen.getByRole('button', { name: 'Desde el inicio' }),
+        screen.getByRole('button', { name: /^(reproducir|pausar)$/i }),
+        screen.getByRole('button', { name: 'Precuenta' }),
+        next(),
+      ]
+      order.forEach((el) => expect(el).not.toBeNull())
+      const all = screen.getAllByRole('button')
+      const positions = order.map((el) => all.indexOf(el as HTMLElement))
+      expect(positions).toEqual([...positions].sort((x, y) => x - y))
+    })
+
+    it('go to the previous and the next song', async () => {
+      const user = userEvent.setup()
+      const onPreviousSong = vi.fn()
+      const onNextSong = vi.fn()
+      render(<PlayerControls {...defaultProps} setlistNav={{ onPreviousSong, onNextSong }} />)
+      await user.click(prev()!)
+      expect(onPreviousSong).toHaveBeenCalledTimes(1)
+      await user.click(next()!)
+      expect(onNextSong).toHaveBeenCalledTimes(1)
+    })
+
+    it('stay in place but disabled on the first and the last song', async () => {
+      const user = userEvent.setup()
+      const onNextSong = vi.fn()
+      const { rerender } = render(<PlayerControls {...defaultProps} setlistNav={{ onNextSong }} />)
+      expect(prev()).toBeDisabled()
+      expect(next()).toBeEnabled()
+
+      const onPreviousSong = vi.fn()
+      rerender(<PlayerControls {...defaultProps} setlistNav={{ onPreviousSong }} />)
+      expect(prev()).toBeEnabled()
+      expect(next()).toBeDisabled()
+      await user.click(next()!)
+      expect(onNextSong).not.toHaveBeenCalled()
+    })
   })
 
   it('softens the highlight glow and saves it with the rest of the highlight', async () => {

@@ -468,6 +468,15 @@ export function SongPlayerContent({
   }, [countIn.isCountingIn, cancelCountIn, isCountInOn, startCountIn, rewindIfFinished])
 
   const hasNextSong = !!setlistContext && setlistContext.currentIndex < setlistContext.totalSongs - 1
+  const hasPreviousSong = !!setlistContext && setlistContext.currentIndex > 0
+  const goToPreviousSong = useCallback(() => {
+    if (!setlistContext || setlistContext.currentIndex <= 0) return
+    cancelCountIn()
+    setIsAdvancePending(false)
+    playerRef.current.pause()
+    autoScrollReset()
+    setlistContext.onPrevious()
+  }, [setlistContext, cancelCountIn, autoScrollReset])
   const goToNextSong = useCallback(
     (autoStart = false) => {
       if (!setlistContext || setlistContext.currentIndex >= setlistContext.totalSongs - 1) return
@@ -829,53 +838,13 @@ export function SongPlayerContent({
       >
         <div className="flex items-center justify-between px-4 py-4">
           {isSetlistMode && setlistContext ? (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={setlistContext.onExit}
-                className="p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors text-white"
-                aria-label="Exit setlist"
-              >
-                <span className="material-symbols-outlined">close</span>
-              </button>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    player.pause()
-                    autoScroll.reset()
-                    setlistContext.onPrevious()
-                  }}
-                  disabled={setlistContext.currentIndex === 0}
-                  className={cn(
-                    'p-2 rounded-full transition-colors',
-                    setlistContext.currentIndex === 0
-                      ? 'bg-white/5 text-white/30 cursor-not-allowed'
-                      : 'bg-white/10 hover:bg-white/20 text-white'
-                  )}
-                  aria-label="Previous song"
-                >
-                  <span className="material-symbols-outlined">chevron_left</span>
-                </button>
-                <button
-                  onClick={() => {
-                    player.pause()
-                    autoScroll.reset()
-                    setlistContext.onNext()
-                  }}
-                  disabled={
-                    setlistContext.currentIndex === setlistContext.totalSongs - 1
-                  }
-                  className={cn(
-                    'p-2 rounded-full transition-colors',
-                    setlistContext.currentIndex === setlistContext.totalSongs - 1
-                      ? 'bg-white/5 text-white/30 cursor-not-allowed'
-                      : 'bg-primary hover:bg-primary/80 text-white'
-                  )}
-                  aria-label="Next song"
-                >
-                  <span className="material-symbols-outlined">chevron_right</span>
-                </button>
-              </div>
-            </div>
+            <button
+              onClick={setlistContext.onExit}
+              className="p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors text-white"
+              aria-label="Exit setlist"
+            >
+              <span className="material-symbols-outlined">close</span>
+            </button>
           ) : (
             <button
               onClick={onBack}
@@ -1238,7 +1207,14 @@ export function SongPlayerContent({
         isCountInOn={isCountInOn}
         onToggleCountIn={handleToggleCountIn}
         isCountingIn={countIn.isCountingIn}
-        onNextSong={hasNextSong ? () => goToNextSong() : undefined}
+        setlistNav={
+          setlistContext
+            ? {
+                onPreviousSong: hasPreviousSong ? goToPreviousSong : undefined,
+                onNextSong: hasNextSong ? () => goToNextSong() : undefined,
+              }
+            : undefined
+        }
       />
 
       <PlayerSidePanel

@@ -8,8 +8,9 @@ import {
   Piano,
   RotateCcw,
   ScrollText,
+  ChevronLeft,
+  ChevronRight,
   SkipBack,
-  SkipForward,
   Timer,
   SlidersHorizontal,
   Volume2,
@@ -43,8 +44,14 @@ interface PlayerControlsProps {
   onToggleCountIn: () => void
   /** The count is running right now. */
   isCountingIn: boolean
-  /** Only in a setlist with a song after this one. */
-  onNextSong?: () => void
+  /**
+   * Only inside a setlist: the previous / next song buttons, either side of the
+   * transport. A missing handler (first / last song) leaves its button disabled.
+   */
+  setlistNav?: {
+    onPreviousSong?: () => void
+    onNextSong?: () => void
+  }
 }
 
 interface ControlButtonProps {
@@ -57,12 +64,13 @@ interface ControlButtonProps {
   ariaLabel?: string
   /** Expose the on/off state to assistive tech. */
   pressed?: boolean
+  disabled?: boolean
   className?: string
   children: ReactNode
 }
 
 /** Every button in the bar: same 44px target, same radius, same on/off colors. */
-function ControlButton({ onClick, active, tone = 'indigo', title, ariaLabel, pressed, className, children }: ControlButtonProps) {
+function ControlButton({ onClick, active, tone = 'indigo', title, ariaLabel, pressed, disabled, className, children }: ControlButtonProps) {
   return (
     <button
       type="button"
@@ -70,8 +78,10 @@ function ControlButton({ onClick, active, tone = 'indigo', title, ariaLabel, pre
       title={title}
       aria-label={ariaLabel}
       aria-pressed={pressed}
+      disabled={disabled}
       className={cn(
         'flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 transition-colors',
+        disabled && 'cursor-not-allowed opacity-40 hover:text-slate-600 dark:hover:text-slate-400',
         active
           ? tone === 'emerald'
             ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400'
@@ -106,7 +116,7 @@ export function PlayerControls({
   isCountInOn,
   onToggleCountIn,
   isCountingIn,
-  onNextSong
+  setlistNav
 }: PlayerControlsProps) {
   return (
     <div className="sticky bottom-0 z-20 bg-white dark:bg-[#1a1f36] border-t border-slate-200 dark:border-slate-800 safe-area-pb">
@@ -176,7 +186,18 @@ export function PlayerControls({
             Play sits in the middle column of its own grid so it stays centered
             whatever is on either side of it. */}
         <div className="order-first col-span-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:order-none sm:col-span-1">
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            {setlistNav && (
+              <ControlButton
+                onClick={setlistNav.onPreviousSong ?? (() => {})}
+                disabled={!setlistNav.onPreviousSong}
+                ariaLabel="Canción anterior"
+                title="Pasar a la canción anterior del setlist"
+                className="rounded-full"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </ControlButton>
+            )}
             <ControlButton onClick={onRestart} ariaLabel="Desde el inicio" title="Volver al inicio de la canción" className="rounded-full">
               <SkipBack className="w-5 h-5" />
             </ControlButton>
@@ -219,14 +240,15 @@ export function PlayerControls({
               <Timer className="w-5 h-5" />
             </button>
 
-            {onNextSong && (
+            {setlistNav && (
               <ControlButton
-                onClick={onNextSong}
+                onClick={setlistNav.onNextSong ?? (() => {})}
+                disabled={!setlistNav.onNextSong}
                 ariaLabel="Siguiente canción"
                 title="Pasar a la siguiente canción del setlist"
                 className="rounded-full"
               >
-                <SkipForward className="w-5 h-5" />
+                <ChevronRight className="w-5 h-5" />
               </ControlButton>
             )}
           </div>
