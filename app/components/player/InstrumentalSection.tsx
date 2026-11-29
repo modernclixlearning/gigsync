@@ -27,7 +27,7 @@ import {
 import { SortableContext, arrayMove, useSortable } from '@dnd-kit/sortable'
 import { cn } from '~/lib/utils'
 import type { ChordBar, InstrumentalSection as InstrumentalSectionType } from '~/lib/chordpro'
-import { normalizeTypedChord, transposeChord } from '~/lib/chordpro'
+import { chordBarBeats, normalizeTypedChord, transposeChord } from '~/lib/chordpro'
 import { layoutBeatGrid, type BeatGridSegment } from '~/lib/timeline/beatGrid'
 import type { SongTextAlign } from '~/types'
 import { ALIGN_ITEMS, CHORD_LABEL_COLOR } from './chordStyle'
@@ -330,7 +330,7 @@ export function InstrumentalSection({
     if (!selection.range) return
     const [a, b] = selection.range
     const bars = section.chordBars
-    const beats = bars.slice(a, b + 1).reduce((sum, bar) => sum + (bar.beats ?? beatsPerBar), 0)
+    const beats = bars.slice(a, b + 1).reduce((sum, bar) => sum + chordBarBeats(bar, beatsPerBar), 0)
     onChordsChange?.([...bars.slice(0, a), { ...bars[a], beats }, ...bars.slice(b + 1)])
     selection.select(a)
   }
@@ -398,7 +398,7 @@ export function InstrumentalSection({
   )
 
   // ── Beat values for each chord ──────────────────────────────────────────────
-  const chordBeats = section.chordBars.map(b => b.beats ?? beatsPerBar)
+  const chordBeats = section.chordBars.map(b => chordBarBeats(b, beatsPerBar))
 
   // ── Resize (edge-drag) ──────────────────────────────────────────────────────
   const handleResizeComplete = useCallback(
@@ -423,7 +423,7 @@ export function InstrumentalSection({
       if (!isEditable) return
       const bars = section.chordBars
       const bar = bars[index]
-      const barBeats = bar.beats ?? beatsPerBar
+      const barBeats = chordBarBeats(bar, beatsPerBar)
       const halfBeats = barBeats / 2
       if (halfBeats < gridResolution) return
 
@@ -470,17 +470,17 @@ export function InstrumentalSection({
   // Read grid: rows of `columns` bars, each chord placed at the beat it starts
   // on — so a chord pushed onto an "and" and tied over the bar line reads
   // where it is played, and every row is the same length in time.
-  const readLayout = layoutBeatGrid(chords.map(b => b.beats ?? beatsPerBar), {
+  const readLayout = layoutBeatGrid(chords.map(b => chordBarBeats(b, beatsPerBar)), {
     beatsPerBar,
     barsPerRow: columns,
     gridResolution,
   })
   // Bar ticks only when a chord starts or ends inside a bar (syncopation,
   // partial bars); one-chord-per-bar sections keep their clean look.
-  const showBarTicks = chords.some(b => b.beats !== undefined && b.beats % beatsPerBar !== 0)
+  const showBarTicks = chords.some(b => chordBarBeats(b, beatsPerBar) % beatsPerBar !== 0)
   // Bars the chords actually fill, which is what playback times.
   const barCount = section.chordBars.length > 0
-    ? Math.ceil(section.chordBars.reduce((sum, b) => sum + (b.beats ?? beatsPerBar), 0) / beatsPerBar)
+    ? Math.ceil(section.chordBars.reduce((sum, b) => sum + chordBarBeats(b, beatsPerBar), 0) / beatsPerBar)
     : section.bars
 
   const showPlaceholder = chords.length === 0 && section.bars > 0

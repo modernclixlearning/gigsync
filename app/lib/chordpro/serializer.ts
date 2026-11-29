@@ -17,7 +17,7 @@ import type {
 // ============================================================================
 
 function serializeChordBar(bar: ChordBar): string {
-  let s = bar.chord
+  let s = bar.pickupAt !== undefined ? `^${bar.pickupAt} ${bar.chord}` : bar.chord
   if (bar.beats !== undefined) {
     // Use integer if whole number, decimal otherwise (e.g. 0.5, 1.5)
     s += ` ${Number.isInteger(bar.beats) ? bar.beats : bar.beats}`

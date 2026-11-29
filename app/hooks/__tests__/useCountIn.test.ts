@@ -161,6 +161,99 @@ describe('useCountIn', () => {
     })
   })
 
+  describe('an intro fill that starts the song inside the count', () => {
+    const hz = () => vi.mocked(synth.triggerAttackRelease).mock.calls.map((call) => call[0])
+
+    it('1, 2, 3 click, the song comes in on the second half of 3, and 4 is counted over it without a click', async () => {
+      const onDone = vi.fn()
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 4, bars: 1, songStartsBeforeEnd: 1.5, onDone })
+      })
+      // Beats 1 (accent), 2 and 3 click; 4 falls inside the fill and does not.
+      expect(hz()).toEqual([1200, 800, 800])
+
+      // 120 BPM: a beat every 500 ms, 50 ms lead. The fill comes in at 2.5 beats = 1250 ms (+ 50).
+      act(() => vi.advanceTimersByTime(60))
+      expect(result.current.count).toBe(1)
+      act(() => vi.advanceTimersByTime(1000))
+      expect(result.current.count).toBe(3)
+      expect(onDone).not.toHaveBeenCalled()
+
+      act(() => vi.advanceTimersByTime(250))
+      expect(onDone).toHaveBeenCalledTimes(1)
+      // The count is still running while the song plays: now 3, then 4 over the fill.
+      expect(result.current.isCountingIn).toBe(true)
+      act(() => vi.advanceTimersByTime(500))
+      expect(result.current.count).toBe(4)
+    })
+
+    it('the count ends at the bar line, without starting the song a second time', async () => {
+      const onDone = vi.fn()
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 4, bars: 1, songStartsBeforeEnd: 1.5, onDone })
+      })
+      act(() => vi.advanceTimersByTime(2100))
+      expect(result.current.isCountingIn).toBe(false)
+      expect(result.current.count).toBeNull()
+      expect(onDone).toHaveBeenCalledTimes(1)
+    })
+
+    it('a longer count-in clicks every beat of the earlier bars, then stops where the fill comes in', async () => {
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 4, bars: 2, songStartsBeforeEnd: 1.5, onDone: vi.fn() })
+      })
+      // 8 beats counted; the fill comes in at 6.5: beats 1..7 click, the 8th does not.
+      expect(hz()).toEqual([1200, 800, 800, 800, 1200, 800, 800])
+    })
+
+    it('in 6/8 a fill of three eighths comes in at the 4th eighth: clicks on 1 2 3, none after', async () => {
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 6, timeSignature: '6/8', bars: 1, songStartsBeforeEnd: 3, onDone: vi.fn() })
+      })
+      // The 1st is accented; the 4th, where the fill comes in, is silent.
+      expect(hz()).toEqual([1200, 800, 800])
+    })
+
+    it('without it, the count and the start of the song are as before', async () => {
+      const onDone = vi.fn()
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 4, bars: 1, onDone })
+      })
+      expect(hz()).toEqual([1200, 800, 800, 800])
+      act(() => vi.advanceTimersByTime(1500))
+      expect(onDone).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(600))
+      expect(onDone).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a head start that is as long as the whole count', async () => {
+      const onDone = vi.fn()
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 4, bars: 1, songStartsBeforeEnd: 4, onDone })
+      })
+      expect(hz()).toEqual([1200, 800, 800, 800])
+      act(() => vi.advanceTimersByTime(2100))
+      expect(onDone).toHaveBeenCalledTimes(1)
+    })
+
+    it('cancel stops the count and never starts the song, even before the fill comes in', async () => {
+      const onDone = vi.fn()
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 4, bars: 1, songStartsBeforeEnd: 1.5, onDone })
+      })
+      act(() => result.current.cancel())
+      act(() => vi.advanceTimersByTime(3000))
+      expect(onDone).not.toHaveBeenCalled()
+    })
+  })
+
   describe('compound meters', () => {
     const run = async (timeSignature: string, beatsPerBar: number, bars = 1) => {
       const { result } = renderHook(() => useCountIn())

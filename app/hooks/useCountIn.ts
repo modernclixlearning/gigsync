@@ -23,7 +23,18 @@ export interface CountInOptions {
    * clicked, so the click does not step on the voice singing alone.
    */
   pickupBeats?: number
-  /** Called on the downbeat right after the last click: start the song here. */
+  /**
+   * The song starts this many beats before the end of the count: it begins with an
+   * incomplete bar (an intro fill that comes in on the "and" of 3), whose beats are
+   * the last of the bar being counted. The count goes on to the end of the bar —
+   * "1, 2, 3, 4" — but the clicks stop where the song starts, so it does not
+   * click over its own first notes. Whole beats and halves, shorter than a bar.
+   */
+  songStartsBeforeEnd?: number
+  /**
+   * Start the song here: on the downbeat right after the last click or, with
+   * `songStartsBeforeEnd`, that many beats earlier.
+   */
   onDone: () => void
 }
 
@@ -63,7 +74,7 @@ export function useCountIn(): UseCountInReturn {
   }, [])
 
   const start = useCallback(
-    async ({ bpm, beatsPerBar, timeSignature, bars, volume = 1, pickupBeats, onDone }: CountInOptions) => {
+    async ({ bpm, beatsPerBar, timeSignature, bars, volume = 1, pickupBeats, songStartsBeforeEnd, onDone }: CountInOptions) => {
       cancel()
       if (Tone.context.state !== 'running') await Tone.start()
 
@@ -85,11 +96,15 @@ export function useCountIn(): UseCountInReturn {
 
       // From this beat on the levare is sung: counted, but not clicked.
       const pickupFrom = pickupBeats && pickupBeats > 0 ? Math.max(0, total - pickupBeats) : total
+      // From this beat on the song itself is playing (an incomplete first bar over the end of the count).
+      const headStart = songStartsBeforeEnd && songStartsBeforeEnd > 0 && songStartsBeforeEnd < total ? songStartsBeforeEnd : 0
+      const songStartsAt = total - headStart
+      const clickUntil = Math.min(pickupFrom, songStartsAt)
       for (let i = 0; i < total; i++) {
         const at = t0 + i * interval
         const beatInBar = i % perBar
         const number = beatCountLabel(beatInBar, perBar, unit)
-        if (i < pickupFrom - 1e-9) {
+        if (i < clickUntil - 1e-9) {
           const accent = beatAccent(beatInBar, perBar, unit)
           synth.triggerAttackRelease(accent === 'normal' ? NORMAL_HZ : ACCENT_HZ, '32n', at, ACCENT_VELOCITY[accent])
         }
@@ -97,6 +112,10 @@ export function useCountIn(): UseCountInReturn {
       }
       if (pickupFrom < total) {
         timersRef.current.push(setTimeout(() => setIsPickup(true), msUntil(t0 + pickupFrom * interval)))
+      }
+      // The song comes in before the count is over: start it there, and let the count run out.
+      if (headStart > 0) {
+        timersRef.current.push(setTimeout(onDone, msUntil(t0 + songStartsAt * interval)))
       }
       timersRef.current.push(
         setTimeout(() => {
@@ -108,7 +127,7 @@ export function useCountIn(): UseCountInReturn {
           setCount(null)
           setIsCountingIn(false)
           setIsPickup(false)
-          onDone()
+          if (headStart === 0) onDone()
         }, msUntil(t0 + total * interval))
       )
     },

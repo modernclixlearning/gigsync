@@ -4,6 +4,7 @@
  * player highlights.
  */
 
+import { chordBarBeats } from '~/lib/chordpro'
 import type { SongTimeline, TimelineElement } from '~/types/timeline'
 
 export interface ChordEvent {
@@ -22,10 +23,10 @@ export function chordCellBeats(element: TimelineElement, beatsPerBar: number): n
   if (!content || !('type' in content)) return []
   if (content.type === 'instrumental') {
     const { chordBars, repeatCount } = content.section
-    const base = chordBars.map((b) => b.beats ?? beatsPerBar)
+    const base = chordBars.map((b) => chordBarBeats(b, beatsPerBar))
     return Array.from({ length: repeatCount ?? 1 }, () => base).flat()
   }
-  if (content.type === 'chords-only') return content.chordBars.map((b) => b.beats ?? beatsPerBar)
+  if (content.type === 'chords-only') return content.chordBars.map((b) => chordBarBeats(b, beatsPerBar))
   if (content.type === 'lyric') {
     const { chords } = content
     if (chords.length === 0) return []

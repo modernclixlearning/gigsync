@@ -7,7 +7,7 @@
  * move/copy in the bar-grid editor. Nothing here touches existing lyrics.
  */
 
-import { isValidChord, parseChordBars } from '~/lib/chordpro'
+import { chordBarBeats, isValidChord, parseChordBars } from '~/lib/chordpro'
 import type { ChordProgression } from './types'
 
 export const DETECTED_SECTION_NAME = 'Acordes detectados'
@@ -69,7 +69,7 @@ export function parseBarText(text: string, beatsPerBar: number): ParsedBarText {
       return
     }
     lines.push(line)
-    const lineBeats = parsed.bars.reduce((s, b) => s + (b.beats ?? beatsPerBar), 0)
+    const lineBeats = parsed.bars.reduce((s, b) => s + chordBarBeats(b, beatsPerBar), 0)
     beats += lineBeats * (parsed.repeatCount ?? 1)
   })
   return { lines, barCount: Math.round(beats / Math.max(1, beatsPerBar)), invalidLines }
