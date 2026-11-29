@@ -70,6 +70,7 @@ export {
   formatChordBars,
   isChordsOnlyLine,
   normalizeTypedChord,
+  chordBarBeats,
 } from './instrumental'
 
 // "Chords over lyrics" → ChordPro conversion

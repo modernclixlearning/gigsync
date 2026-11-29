@@ -398,6 +398,10 @@ export function SongPlayerContent({
   leadInRef.current = leadInPickup
   const currentBeatRef = useRef(autoScroll.currentBeat)
   currentBeatRef.current = autoScroll.currentBeat
+  // A song that starts with an incomplete bar (an intro fill that comes in on the "and" of 3):
+  // those are the last beats of the bar the count-in is counting, so the song starts there.
+  const anacrusisBeatsRef = useRef(0)
+  anacrusisBeatsRef.current = autoScroll.barOffsetBeats > 0 ? beatsPerBar - autoScroll.barOffsetBeats : 0
   const rewindIfFinished = useCallback(() => {
     if (!playerRef.current.state.isPlaying && isAtEndRef.current) {
       autoScrollReset()
@@ -426,14 +430,18 @@ export function SongPlayerContent({
     // From the top, a first-line levare is sung over the end of the count, in silence (the
     // click would step on the voice). With the count-in off, the count is still a whole bar
     // — its first beats clicked, the levare's beats not — so the tempo is set before the voice enters.
-    const pickup = (isAtEndRef.current || currentBeatRef.current < 0.25) ? leadInRef.current : null
+    const fromTop = isAtEndRef.current || currentBeatRef.current < 0.25
+    const pickup = fromTop ? leadInRef.current : null
     const pickupBars = pickup ? Math.ceil(pickup.beats / beatsPerBar) : 1
+    // An incomplete first bar plays over the end of the count: "1, 2, 3 (the fill comes in on its second half), 4".
+    const anacrusisBeats = fromTop && !pickup ? anacrusisBeatsRef.current : 0
     void countIn.start({
       bpm: countInBpm,
       beatsPerBar,
       timeSignature: song.timeSignature,
       bars: playbackPrefs.countInEnabled ? Math.max(playbackPrefs.countInBars, pickupBars) : pickupBars,
       ...(pickup ? { pickupBeats: pickup.beats } : {}),
+      ...(anacrusisBeats > 0 ? { songStartsBeforeEnd: anacrusisBeats } : {}),
       volume: playbackPrefs.metronomeVolume / 100,
       onDone: () => {
         if (!playerRef.current.state.isPlaying) void playerRef.current.togglePlay()
@@ -452,10 +460,11 @@ export function SongPlayerContent({
 
   const handlePlayPause = useCallback(() => {
     setIsAdvancePending(false)
-    // Play during the count stops it, back to where it was.
+    // Play during the count stops it, back to where it was — unless the song has already come in
+    // (an intro fill over the end of the count): then it is a pause.
     if (countIn.isCountingIn) {
       cancelCountIn()
-      return
+      return playerRef.current.state.isPlaying ? playerRef.current.togglePlay() : undefined
     }
     // The count-in, or — with it off — the lead-in a first-line levare needs.
     const needsLeadIn = !!leadInRef.current && (isAtEndRef.current || currentBeatRef.current < 0.25)

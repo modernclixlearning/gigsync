@@ -125,6 +125,16 @@ export function normalizeTypedChord(text: string): string | null {
   return isValidChord(chord) ? chord : null
 }
 
+/**
+ * Beats a chord bar lasts: its explicit `beats`, else what is left of the bar
+ * when it comes in part-way (`^2.5 E7`), else a full bar.
+ */
+export function chordBarBeats(bar: ChordBar, beatsPerBar: number): number {
+  if (bar.beats !== undefined) return bar.beats
+  if (bar.pickupAt !== undefined && bar.pickupAt > 0 && bar.pickupAt < beatsPerBar) return beatsPerBar - bar.pickupAt
+  return beatsPerBar
+}
+
 /** A beats token: a pure number ("2", "0.5", "1.5"). */
 function parseBeats(token: string): number | null {
   const n = parseFloat(token)
@@ -139,6 +149,7 @@ function parseBeats(token: string): number | null {
  *   "F 3"             → F for 3 beats
  *   "F 3 (It's the)"  → F for 3 beats, with a pickup label
  *   "A 3 D 3"         → A for 3 beats, then D for 3 beats (the same as "A 3 | D 3")
+ *   "^2.5 E7"         → E7 coming in 2.5 beats into the bar, until the bar ends
  *
  * Several chords in one segment must each say their beats, since otherwise
  * there is no telling how the bar is split. Returns null if the segment is not
@@ -156,9 +167,19 @@ function parseChordBarPart(part: string): ChordBar[] | null {
     s = s.slice(0, labelMatch.index).trim()
   }
 
-  // Tokens: chord [beats] chord [beats] …
+  // Tokens: [^N] chord [beats] chord [beats] …
   const tokens = s.split(/\s+/).filter(Boolean)
   if (tokens.length === 0) return null
+
+  // `^2.5`: the first chord comes in that many beats into its bar.
+  let pickupAt: number | undefined
+  const pickupMatch = tokens[0].match(/^\^(\d+(?:\.\d+)?)$/)
+  if (pickupMatch) {
+    pickupAt = parseFloat(pickupMatch[1])
+    if (!(pickupAt > 0)) return null
+    tokens.shift()
+    if (tokens.length === 0) return null
+  }
 
   const bars: ChordBar[] = []
   let i = 0
@@ -180,6 +201,7 @@ function parseChordBarPart(part: string): ChordBar[] | null {
   // Several chords in one segment: each needs its beats to know how the bar is split.
   if (bars.length > 1 && bars.some((bar) => bar.beats === undefined)) return null
 
+  if (pickupAt !== undefined) bars[0].pickupAt = pickupAt
   if (label) bars[bars.length - 1].label = label
   return bars
 }

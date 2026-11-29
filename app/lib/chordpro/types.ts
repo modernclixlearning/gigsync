@@ -18,6 +18,11 @@ export interface ChordPosition {
 export interface ChordBar {
   chord: string
   beats?: number  // Explicit beat count; omit for a full bar
+  /**
+   * Written `^2.5 E7`: the chord comes in 2.5 beats into its bar and lasts until the bar
+   * ends (the same as `E7 1.5` in 4/4). Ignored when `beats` is given.
+   */
+  pickupAt?: number
   label?: string  // Optional pickup/annotation text shown inside the cell
 }
 

@@ -39,7 +39,7 @@ vi.mock('tone', () => ({
   now: vi.fn(() => 999),
 }))
 
-import { beatInBarAt, isDownbeat, useMetronomeSound } from '../useMetronomeSound'
+import { beatInBarAt, clickPhaseBeats, isDownbeat, useMetronomeSound } from '../useMetronomeSound'
 
 describe('isDownbeat', () => {
   it('accents the first quarter of each 4/4 bar', () => {
@@ -63,6 +63,24 @@ describe('isDownbeat', () => {
   it('tolerates tick rounding around the bar line', () => {
     expect(isDownbeat(4 * 192 - 1, 192, 4)).toBe(true)
     expect(isDownbeat(4 * 192 + 1, 192, 4)).toBe(true)
+  })
+})
+
+describe('clickPhaseBeats', () => {
+  it('is 0 when the bar lines fall on whole beats', () => {
+    expect([0, 1, 2, 3, 4].map(clickPhaseBeats)).toEqual([0, 0, 0, 0, 0])
+  })
+
+  it('puts the grid half a beat in for an offset of 2.5 (a fill that comes in on the "and" of 3)', () => {
+    expect(clickPhaseBeats(2.5)).toBe(0.5)
+    expect(clickPhaseBeats(0.5)).toBe(0.5)
+    expect(clickPhaseBeats(1.25)).toBe(0.75)
+    expect(clickPhaseBeats(2.75)).toBe(0.25)
+  })
+
+  it('shrugs off float noise', () => {
+    expect(clickPhaseBeats(2.0000001)).toBe(0)
+    expect(clickPhaseBeats(2.9999999)).toBe(0)
   })
 })
 
@@ -165,6 +183,29 @@ describe('useMetronomeSound', () => {
     loop.callback(3)
     const synth = tone.synths[0]
     expect(synth.triggerAttackRelease.mock.calls.map((call: unknown[]) => call[0])).toEqual([800, 800, 1200, 800])
+  })
+
+  it('starts its quarter-note loop on the beats of the bar: half a beat in after a fill on the "and" of 3', () => {
+    renderHook(() => useMetronomeSound({ enabled: true, isPlaying: true, barOffsetBeats: 2.5 }))
+    // PPQ is 192 in the mock: half a beat is 96 ticks.
+    expect(tone.loops[0].start).toHaveBeenCalledWith('96i')
+  })
+
+  it('re-places the loop when the incomplete first bar changes, and leaves it alone otherwise', () => {
+    const { rerender } = renderHook(
+      (props: { barOffsetBeats: number; volume: number }) => useMetronomeSound({ enabled: true, isPlaying: true, ...props }),
+      { initialProps: { barOffsetBeats: 2, volume: 0.5 } }
+    )
+    expect(tone.loops).toHaveLength(1)
+    expect(tone.loops[0].start).toHaveBeenCalledWith(0)
+    // Another whole-beat offset or a volume change does not rebuild the loop.
+    rerender({ barOffsetBeats: 3, volume: 0.7 })
+    expect(tone.loops).toHaveLength(1)
+    // A half-beat offset does.
+    rerender({ barOffsetBeats: 2.5, volume: 0.7 })
+    expect(tone.loops).toHaveLength(2)
+    expect(tone.loops[1].start).toHaveBeenCalledWith('96i')
+    expect(tone.loops[0].dispose).toHaveBeenCalled()
   })
 
   it('stays silent while not playing or with the silent sound', () => {

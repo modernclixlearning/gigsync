@@ -41,6 +41,24 @@ describe('timelineAnacrusisOffset', () => {
     expect(timelineAnacrusisOffset(timeline('A 2 | A |').elements, 4)).toBe(2)
   })
 
+  it('an intro fill that comes in on the "and" of 3 is an incomplete bar: "^2.5 E7" and "E7 1.5" are the same', () => {
+    const caret = timeline('[Intro | 1 bar ]\n^2.5 E7 |\n\n[A:4]Hola [D:4]mundo')
+    const beats = timeline('[Intro | 1 bar ]\nE7 1.5 |\n\n[A:4]Hola [D:4]mundo')
+    expect(timelineAnacrusisOffset(caret.elements, 4)).toBe(2.5)
+    expect(timelineAnacrusisOffset(beats.elements, 4)).toBe(2.5)
+    // The fill lasts three eighths and the next part starts right on the bar line.
+    expect(caret.elements[0].durationBeats).toBe(1.5)
+    expect(caret.elements[1].startBeat).toBe(1.5)
+    expect(barPositionAt(1.5, 2.5, 4)).toEqual({ bar: 0, beatInBar: 0 })
+    expect(barPositionAt(0, 2.5, 4)).toEqual({ bar: -1, beatInBar: 2 })
+  })
+
+  it('comes in at the same place whatever the meter: "^3 E7" in 6/8 leaves three eighths', () => {
+    const six = timeline('[Intro | 1 bar]\n^3 E7 |\n\n[A:6]Hola', '6/8')
+    expect(six.elements[0].durationBeats).toBe(3)
+    expect(timelineAnacrusisOffset(six.elements, 6)).toBe(3)
+  })
+
   it('is 0 for a normal intro, and for half bars that fill the bar', () => {
     expect(timelineAnacrusisOffset(timeline('[Intro]\nAm | D | Am | D |').elements, 4)).toBe(0)
     expect(timelineAnacrusisOffset(timeline('[Intro]\nG | Em | Am | F 2 | D 2 |').elements, 4)).toBe(0)

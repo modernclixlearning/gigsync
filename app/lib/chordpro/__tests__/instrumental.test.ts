@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getSectionType, isValidChord, normalizeTypedChord, parseChordBars, parseInstrumentalSection } from '../instrumental'
+import { chordBarBeats, getSectionType, isValidChord, normalizeTypedChord, parseChordBars, parseInstrumentalSection } from '../instrumental'
 import { parseChordPro } from '../parser'
 import { serializeInstrumentalLine } from '../serializer'
 
@@ -117,5 +117,61 @@ A 3 D 3 | A 6 |
     if (line.type !== 'instrumental') throw new Error('not instrumental')
     const text = serializeInstrumentalLine(line)
     expect(parseChordBars(text.split('\n')[1])?.bars).toEqual(line.section.chordBars)
+  })
+})
+
+describe('^N: a chord that comes in part-way into its bar', () => {
+  it('reads "^2.5 E7" as E7 coming in 2.5 beats into the bar', () => {
+    expect(parseChordBars('^2.5 E7 |')?.bars).toEqual([{ chord: 'E7', pickupAt: 2.5 }])
+  })
+
+  it('lasts until the bar ends, whatever the meter: the same as "E7 1.5" in 4/4', () => {
+    const [bar] = parseChordBars('^2.5 E7 |')!.bars
+    expect(chordBarBeats(bar, 4)).toBe(1.5)
+    expect(chordBarBeats(bar, 3)).toBe(0.5)
+    // 6/8: a beat is an eighth, so coming in at the 4th eighth leaves three.
+    expect(chordBarBeats({ chord: 'E7', pickupAt: 3 }, 6)).toBe(3)
+  })
+
+  it('an explicit duration wins, and a bar with neither is a whole bar', () => {
+    expect(chordBarBeats({ chord: 'E7', pickupAt: 2.5, beats: 1 }, 4)).toBe(1)
+    expect(chordBarBeats({ chord: 'E7' }, 4)).toBe(4)
+  })
+
+  it('ignores a point that is not inside the bar', () => {
+    expect(chordBarBeats({ chord: 'E7', pickupAt: 4 }, 4)).toBe(4)
+    expect(chordBarBeats({ chord: 'E7', pickupAt: 9 }, 4)).toBe(4)
+  })
+
+  it('goes with the rest of the cell syntax: more bars, a repeat, a label', () => {
+    expect(parseChordBars('^3 E7 | A | D x2')).toEqual({
+      bars: [{ chord: 'E7', pickupAt: 3 }, { chord: 'A' }, { chord: 'D' }],
+      repeatCount: 2,
+    })
+    expect(parseChordBars('^2.5 E7 (fill) |')?.bars).toEqual([{ chord: 'E7', pickupAt: 2.5, label: 'fill' }])
+  })
+
+  it('is not a chord line without a chord, or with zero beats', () => {
+    expect(parseChordBars('^2.5 |')).toBeNull()
+    expect(parseChordBars('^0 E7 |')).toBeNull()
+    expect(parseChordBars('^ E7 |')).toBeNull()
+  })
+
+  it('is read as part of the section, and written back the same', () => {
+    const song = parseChordPro('[Intro | 1 bar ]\n^2.5 E7 |\n\n[A]Hola')
+    const [first, ...rest] = song.lines
+    expect(first.type).toBe('instrumental')
+    if (first.type !== 'instrumental') return
+    expect(first.section.chordBars).toEqual([{ chord: 'E7', pickupAt: 2.5 }])
+    // The line is chords, not plain text.
+    expect(rest.some((line) => line.type === 'lyric' && line.raw.includes('^2.5'))).toBe(false)
+    const text = serializeInstrumentalLine(first)
+    expect(text.split('\n')[1]).toBe('^2.5 E7 |')
+    expect(parseChordBars(text.split('\n')[1])?.bars).toEqual(first.section.chordBars)
+  })
+
+  it('a levare marker in a lyric line is a different thing and is left alone', () => {
+    const song = parseChordPro('[^1]has [A:6]made?')
+    expect(song.lines[0].type).toBe('lyric')
   })
 })

@@ -57,6 +57,20 @@ export function beatInBarAt(ticks: number, ppq: number, quartersPerBar: number, 
   return ((beat % perBar) + perBar) % perBar
 }
 
+/** Ticks per quarter of the shared Transport. */
+const transportPpq = (): number => Tone.getTransport().PPQ
+
+/**
+ * Where, within a beat of the song, the clicks of the bar's grid fall: 0 when the bar lines
+ * are a whole number of beats from the start of the song, 0.5 for a fill that comes in on
+ * the "and" of 3 (an offset of 2.5), so its clicks land on the beats of the bar and not half a beat off.
+ */
+export function clickPhaseBeats(offsetQuarters: number): number {
+  const frac = ((offsetQuarters % 1) + 1) % 1
+  if (frac < 1e-3 || 1 - frac < 1e-3) return 0
+  return Math.round((1 - frac) * 1000) / 1000
+}
+
 export function useMetronomeSound({
   enabled,
   isPlaying,
@@ -70,6 +84,8 @@ export function useMetronomeSound({
   // Read from the audio callback, outside React's render cycle.
   const optionsRef = useRef({ isPlaying, sound, accentFirst, timeSignature, barOffsetBeats })
   optionsRef.current = { isPlaying, sound, accentFirst, timeSignature, barOffsetBeats }
+  // Recreates the loop only when the beat grid itself moves (an edit that changes the incomplete first bar).
+  const clickPhase = clickPhaseBeats(barOffsetBeats)
 
   // Synth + a quarter-note loop on the Transport. The loop only fires while the
   // Transport runs, so play/pause/seek/tempo changes are followed for free.
@@ -119,7 +135,7 @@ export function useMetronomeSound({
           ACCENT_VELOCITY[kind],
         )
       }, '4n')
-      loop.start(0)
+      loop.start(clickPhase === 0 ? 0 : `${Math.round(clickPhase * transportPpq())}i`)
     } catch (error) {
       console.error('Failed to initialize metronome sound:', error)
     }
@@ -129,7 +145,7 @@ export function useMetronomeSound({
       synthRef.current?.dispose()
       synthRef.current = null
     }
-  }, [enabled])
+  }, [enabled, clickPhase])
 
   // Update volume
   useEffect(() => {
