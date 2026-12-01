@@ -1,6 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState, useCallback, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { useSetlist } from '~/hooks/useSetlist'
 import { SongPlayerContent } from '~/components/player/SongPlayerContent'
 import { useCarriedBarToggles } from '~/hooks/useCarriedBarToggles'
@@ -112,33 +111,28 @@ function SetlistPlayPage() {
 
   return (
     <div className="min-h-screen bg-[#05060b] text-white">
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={currentSong.id}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          transition={{ duration: 0.25 }}
-        >
-          <SongPlayerContent
-            song={currentSong}
-            initialPanelTab={panelForIndex && panelForIndex.index === currentIndex ? panelForIndex.panel : undefined}
-            setlistContext={{
-              setlistId,
-              setlistName: setlist.name,
-              currentIndex,
-              totalSongs: songs.length,
-              nextSong,
-              onPrevious: handlePrevious,
-              onNext: handleNext,
-              onExit: handleExit,
-              autoStart: autoStartIndex === currentIndex,
-              barToggles: barToggles.toggles,
-              onBarTogglesChange: barToggles.onChange
-            }}
-          />
-        </motion.div>
-      </AnimatePresence>
+      {/*
+        The song changes in place, with no fade: the controls bar is the same one for every song,
+        so it must not fade out and back in. Keyed by song so each one starts from its own state.
+      */}
+      <SongPlayerContent
+        key={currentSong.id}
+        song={currentSong}
+        initialPanelTab={panelForIndex && panelForIndex.index === currentIndex ? panelForIndex.panel : undefined}
+        setlistContext={{
+          setlistId,
+          setlistName: setlist.name,
+          currentIndex,
+          totalSongs: songs.length,
+          nextSong,
+          onPrevious: handlePrevious,
+          onNext: handleNext,
+          onExit: handleExit,
+          autoStart: autoStartIndex === currentIndex,
+          barToggles: barToggles.toggles,
+          onBarTogglesChange: barToggles.onChange
+        }}
+      />
 
       {/* Keyboard hint */}
       <div className="fixed bottom-4 left-4 text-xs text-slate-600 z-10">
