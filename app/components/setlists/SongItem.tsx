@@ -1,8 +1,10 @@
+import { Link } from '@tanstack/react-router'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, X } from 'lucide-react'
 import { cn } from '~/lib/utils'
 import { cardClass } from '~/components/layout'
+import { routeHelpers } from '~/lib/routes'
 import type { Song } from '~/types'
 
 interface SongItemProps {
@@ -55,24 +57,29 @@ export function SongItem({ song, index, onRemove }: SongItemProps) {
         {index + 1}
       </span>
 
-      {/* Song Info */}
-      <div className="flex-1 min-w-0">
-        <h4 className="font-medium text-slate-900 dark:text-white truncate">
-          {song.title}
-        </h4>
-        <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
-          {song.artist || 'Sin artista'}
-        </p>
-      </div>
+      {/* Song info and metadata: opens the song's page */}
+      <Link
+        {...routeHelpers.song(song.id)}
+        aria-label={`Abrir ${song.title}`}
+        className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-lg py-1 transition-colors hover:bg-slate-50 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <div className="flex-1 min-w-0 pl-1">
+          <h4 className="font-medium text-slate-900 dark:text-white truncate">
+            {song.title}
+          </h4>
+          <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
+            {song.artist || 'Sin artista'}
+          </p>
+        </div>
 
-      {/* Metadata */}
-      <div className="flex shrink-0 items-center gap-3 text-sm tabular-nums text-slate-500 dark:text-slate-400">
-        <span className="hidden sm:inline rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
-          {song.key}
-        </span>
-        <span className="hidden sm:inline">{song.bpm} BPM</span>
-        <span>{formatDuration(song.duration)}</span>
-      </div>
+        <div className="flex shrink-0 items-center gap-3 pr-1 text-sm tabular-nums text-slate-500 dark:text-slate-400">
+          <span className="hidden sm:inline rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
+            {song.key}
+          </span>
+          <span className="hidden sm:inline">{song.bpm} BPM</span>
+          <span>{formatDuration(song.duration)}</span>
+        </div>
+      </Link>
 
       {/* Remove Button */}
       <button
