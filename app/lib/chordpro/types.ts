@@ -13,6 +13,12 @@ export interface ChordPosition {
   chord: string
   position: number // Character position in the text
   beats?: number   // Explicit duration in beats. Omit = use formula (durationBeats / chordCount)
+  /**
+   * Written `[^0.5]gone[D7:4]` in the middle of a line: the words from here come in that
+   * many beats before the next chord. Stored as a tie (chord '') taken from the end of the
+   * cell before, so the chords keep their place; written back the way it was typed.
+   */
+  anticipation?: boolean
 }
 
 /** A single bar/measure of music */

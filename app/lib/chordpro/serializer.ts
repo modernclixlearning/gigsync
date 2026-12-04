@@ -74,15 +74,22 @@ export function serializeLyricLine(line: LyricParsedLine): string {
   const hasPrefix = text.slice(0, Math.min(...chords.map((c) => c.position))).trim() !== ''
   let result = line.pickupBeats && hasPrefix ? `[^${line.pickupBeats}]` : ''
   let lastPos = 0
-  for (const cp of chords) {
+  chords.forEach((cp, i) => {
     result += text.slice(lastPos, cp.position)
-    const beatsSuffix =
-      cp.beats !== undefined
-        ? `:${Number.isInteger(cp.beats) ? cp.beats : cp.beats}`
-        : ''
-    result += `[${cp.chord}${beatsSuffix}]`
     lastPos = cp.position
-  }
+    // Words that come in ahead of the next chord are written as typed: `[^0.5]`, with
+    // their beats given back to the cell before.
+    if (cp.anticipation && cp.beats !== undefined) {
+      result += `[^${cp.beats}]`
+      return
+    }
+    const next = chords[i + 1]
+    const beats =
+      cp.beats !== undefined && next?.anticipation && next.beats !== undefined
+        ? Math.round((cp.beats + next.beats) * 1000) / 1000
+        : cp.beats
+    result += `[${cp.chord}${beats !== undefined ? `:${beats}` : ''}]`
+  })
   result += text.slice(lastPos)
   return result
 }
