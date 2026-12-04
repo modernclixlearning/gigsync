@@ -56,3 +56,35 @@ describe('chordEventAt', () => {
     expect(chordEventAt(events, 6)).toBeNull()
   })
 })
+
+describe('chordEvents with a tie [:N]', () => {
+  const events = (lyrics: string) => chordEvents(createSongTimeline(lyrics, 120, '4/4', options))
+
+  it('the chord before goes on through the tie: played once, for all its beats', () => {
+    expect(events('[C:2] [:2]Hola mundo [G:4]que tal')).toEqual([
+      { chord: 'C', startBeat: 0, durationBeats: 4 },
+      { chord: 'G', startBeat: 4, durationBeats: 4 },
+    ])
+  })
+
+  it('a line that starts with a tie holds the last chord of the line before', () => {
+    expect(events('[C:4]Uno\n[:2]dos [G:2]tres')).toEqual([
+      { chord: 'C', startBeat: 0, durationBeats: 6 },
+      { chord: 'G', startBeat: 6, durationBeats: 2 },
+    ])
+  })
+
+  it('several ties in a row add up', () => {
+    expect(events('[Am:1] [:1]a [:2]b')).toEqual([{ chord: 'Am', startBeat: 0, durationBeats: 4 }])
+  })
+
+  it('a tie with nothing before it is silence', () => {
+    expect(events('[:2]Hola [D:2]ya')).toEqual([{ chord: 'D', startBeat: 2, durationBeats: 2 }])
+  })
+
+  it('the line lasts the beats of its chords and ties', () => {
+    const timeline = createSongTimeline('[C:2] [:2]Hola [G:4]ya\n[D:4]fin', 120, '4/4', options)
+    expect(timeline.elements[0].durationBeats).toBe(8)
+    expect(timeline.elements[1].startBeat).toBe(8)
+  })
+})

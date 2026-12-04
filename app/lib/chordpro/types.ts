@@ -9,6 +9,7 @@
 
 /** Position of a chord within a line of text */
 export interface ChordPosition {
+  /** The chord, or '' for a tie (`[:2]`): the chord before it goes on for these beats. */
   chord: string
   position: number // Character position in the text
   beats?: number   // Explicit duration in beats. Omit = use formula (durationBeats / chordCount)

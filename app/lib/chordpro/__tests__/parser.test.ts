@@ -469,3 +469,47 @@ describe('displayChordSpelling — keep chords as written', () => {
     expect(chordsOf(displayChordSpelling(0, false, false))).toContain('A#')
   })
 })
+
+describe('tie [:N]: the chord goes on, the words come in later (headless bar)', () => {
+  const lyric = (text: string) => {
+    const line = parseChordPro(text).lines[0]
+    if (line.type !== 'lyric') throw new Error('not a lyric line')
+    return line
+  }
+
+  it('reads "[C:2] [:2]Hola" as C, then 2 more beats of it where the words start', () => {
+    const line = lyric('[C:2] [:2]Hola mundo [G:4]que tal')
+    expect(line.text).toBe(' Hola mundo que tal')
+    expect(line.chords).toEqual([
+      { chord: 'C', position: 0, beats: 2 },
+      { chord: '', position: 1, beats: 2 },
+      { chord: 'G', position: 12, beats: 4 },
+    ])
+  })
+
+  it('can start a line, holding the chord of the line before', () => {
+    expect(lyric('[:2]Hola [D:2]ya').chords[0]).toEqual({ chord: '', position: 0, beats: 2 })
+  })
+
+  it('needs its beats: "[:]" and "[:0]" are dropped, and an empty "[]" too', () => {
+    expect(lyric('[C:4][:]Hola').chords).toEqual([{ chord: 'C', position: 0, beats: 4 }])
+    expect(lyric('[C:4][:0]Hola').chords).toEqual([{ chord: 'C', position: 0, beats: 4 }])
+  })
+
+  it('takes halves, and leaves section headers and the levare alone', () => {
+    expect(lyric('[C:1.5] [:2.5]Hola').chords[1]).toEqual({ chord: '', position: 1, beats: 2.5 })
+    expect(parseChordPro('[Verse]').lines[0].type).not.toBe('lyric')
+    expect(lyric('[^2]Ya [C:4]sé').pickupBeats).toBe(2)
+  })
+
+  it('is written back as it was typed', () => {
+    const text = '[C:2] [:2]Hola mundo [G:4]que tal'
+    expect(serializeLyricLine(lyric(text))).toBe(text)
+  })
+
+  it('keeps no chord name when transposed', () => {
+    const line = parseChordPro('[C:2] [:2]Hola', 2).lines[0]
+    if (line.type !== 'lyric') throw new Error('not a lyric line')
+    expect(line.chords.map((c) => c.chord)).toEqual(['D', ''])
+  })
+})

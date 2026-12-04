@@ -429,7 +429,8 @@ export function LyricBarGrid({
           )}
         >
           <span className="font-mono font-bold text-sky-400/80 dark:text-sky-400/80 text-indigo-500 leading-none" style={{ fontSize: chordFontSize }}>
-            {seg.chord}
+            {/* A tie keeps the row's height but shows nothing: the chord is the one before. */}
+            {seg.chord || '\u00A0'}
           </span>
           <InlineTextEditor
             value={seg.text}
@@ -480,7 +481,7 @@ export function LyricBarGrid({
                   <span
                     role="button"
                     tabIndex={0}
-                    aria-label={`Cambiar acorde ${seg.chord}`}
+                    aria-label={seg.chord ? `Cambiar acorde ${seg.chord}` : 'Ligado: cambiar por un acorde'}
                     title="Tocá para cambiar el acorde"
                     onClick={(e) => {
                       if (isExtendClick(e)) return
@@ -493,7 +494,9 @@ export function LyricBarGrid({
                       'hover:bg-indigo-50 hover:ring-2 hover:ring-indigo-300 dark:hover:bg-indigo-900/20 dark:hover:ring-indigo-700'
                     )}
                   >
-                    {seg.chord}
+                    {seg.chord || (
+                      <span className="font-normal text-slate-400 dark:text-slate-500" title="Ligado: sigue el acorde anterior">⌒</span>
+                    )}
                   </span>
                   <span
                     className="shrink-0 font-mono text-[10px] leading-none text-slate-400 dark:text-slate-500 tabular-nums"
@@ -515,7 +518,7 @@ export function LyricBarGrid({
         ) : (
           <div className={cellClass} {...cellProps}>
             <span className="font-mono text-sm font-bold leading-none text-indigo-400/60 dark:text-indigo-400/50">
-              ↳ {seg.chord}
+              ↳ {seg.chord || '⌒'}
             </span>
           </div>
         )}

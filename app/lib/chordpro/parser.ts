@@ -108,6 +108,18 @@ export function parseChordPositions(line: string): { text: string; chords: Chord
     const chordName = colonIdx !== -1 ? bracketContent.slice(0, colonIdx) : bracketContent
     const beatsSuffix = colonIdx !== -1 ? bracketContent.slice(colonIdx + 1) : undefined
 
+    // `[:2]`: a tie — the chord before it goes on for 2 more beats, without being
+    // played or shown again (the words can come in later than the chord).
+    if (chordName.trim() === '' && beatsSuffix !== undefined) {
+      const beatsValue = parseFloat(beatsSuffix)
+      if (!isNaN(beatsValue) && beatsValue > 0) {
+        cleanText += line.slice(lastIndex, match.index)
+        chords.push({ chord: '', position: cleanText.length, beats: beatsValue })
+        lastIndex = match.index + match[0].length
+      }
+      continue
+    }
+
     // Check if it's a valid chord (not a section marker)
     if (isValidChord(chordName)) {
       cleanText += line.slice(lastIndex, match.index)
