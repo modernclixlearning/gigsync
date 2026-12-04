@@ -254,6 +254,35 @@ describe('useCountIn', () => {
     })
   })
 
+  describe('a levare split in parts', () => {
+    it('lights each part on its own beat: "the" on the half beat before "sun"', async () => {
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 4, bars: 1, pickupBeats: 1, pickupParts: [0.5, 0.5], onDone: vi.fn() })
+      })
+      // 120 BPM, 50 ms lead: the levare starts at beat 3 (1550 ms), "sun" half a beat later (1800 ms).
+      act(() => vi.advanceTimersByTime(1500))
+      expect(result.current.pickupPart).toBeNull()
+      act(() => vi.advanceTimersByTime(100))
+      expect(result.current.isPickup).toBe(true)
+      expect(result.current.pickupPart).toBe(0)
+      act(() => vi.advanceTimersByTime(250))
+      expect(result.current.pickupPart).toBe(1)
+      act(() => vi.advanceTimersByTime(300))
+      expect(result.current.pickupPart).toBeNull()
+    })
+
+    it('without parts it stays null, as before', async () => {
+      const { result } = renderHook(() => useCountIn())
+      await act(async () => {
+        await result.current.start({ bpm: 120, beatsPerBar: 4, bars: 1, pickupBeats: 1, onDone: vi.fn() })
+      })
+      act(() => vi.advanceTimersByTime(1700))
+      expect(result.current.isPickup).toBe(true)
+      expect(result.current.pickupPart).toBeNull()
+    })
+  })
+
   describe('compound meters', () => {
     const run = async (timeSignature: string, beatsPerBar: number, bars = 1) => {
       const { result } = renderHook(() => useCountIn())

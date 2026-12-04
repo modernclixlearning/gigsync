@@ -111,6 +111,18 @@ export interface LyricParsedLine extends ParsedLine {
    * of the line). It only times their highlight — no chord changes length.
    */
   pickupBeats?: number
+  /**
+   * A levare written with one mark per word or group (`[^0.5]the [^0.5]sun[C:2]`): where each
+   * part starts in `text` and how long it is sung; they add up to `pickupBeats`. Only set with
+   * two or more marks.
+   */
+  pickupParts?: PickupPart[]
+}
+
+/** One part of a levare: its words start at `position` in the line and are sung for `beats`. */
+export interface PickupPart {
+  position: number
+  beats: number
 }
 
 /** Line with only chords (instrumental passage) */

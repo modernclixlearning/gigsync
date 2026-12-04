@@ -83,3 +83,17 @@ describe('beatHighlightCss with the words held over the chord', () => {
     expect(beatHighlightCss('l3', 1, style)).not.toContain('text-shadow: none')
   })
 })
+
+describe('pickupHighlightCss for one part of a levare', () => {
+  const style = { ...STYLE, lyricMode: 'text' as const, chordMode: 'text' as const }
+
+  it('lights just that part', () => {
+    const css = pickupHighlightCss('l2', style, 1)
+    expect(css).toContain('[data-element-id="l2"] [data-pickup-part="1"]')
+    expect(css).not.toContain('[data-element-id="l2"] [data-pickup] {')
+  })
+
+  it('without a part, all of the levare as before', () => {
+    expect(pickupHighlightCss('l2', style)).toContain('[data-element-id="l2"] [data-pickup]')
+  })
+})
