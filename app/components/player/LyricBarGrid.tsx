@@ -92,6 +92,8 @@ interface LyricBarGridProps {
 interface BarSegment {
   chord: string
   text: string
+  /** Words that come in ahead of the next chord (`[^0.5]`). */
+  anticipation?: boolean
 }
 
 // `line.chords[].chord` is already transposed (parseChordPro applies it
@@ -102,7 +104,7 @@ function splitIntoBarSegments(line: LyricParsedLine): BarSegment[] {
     const startPos = chordPos.position
     const endPos = i + 1 < chords.length ? chords[i + 1].position : text.length
     const segText = text.slice(startPos, endPos).trim()
-    return { chord: chordPos.chord, text: segText }
+    return { chord: chordPos.chord, text: segText, anticipation: chordPos.anticipation }
   })
 }
 
@@ -494,9 +496,12 @@ export function LyricBarGrid({
                       'hover:bg-indigo-50 hover:ring-2 hover:ring-indigo-300 dark:hover:bg-indigo-900/20 dark:hover:ring-indigo-700'
                     )}
                   >
-                    {seg.chord || (
-                      <span className="font-normal text-slate-400 dark:text-slate-500" title="Ligado: sigue el acorde anterior">⌒</span>
-                    )}
+                    {seg.chord ||
+                      (seg.anticipation ? (
+                        <span className="font-normal text-slate-400 dark:text-slate-500" title="La letra entra antes del acorde siguiente">^</span>
+                      ) : (
+                        <span className="font-normal text-slate-400 dark:text-slate-500" title="Ligado: sigue el acorde anterior">⌒</span>
+                      ))}
                   </span>
                   <span
                     className="shrink-0 font-mono text-[10px] leading-none text-slate-400 dark:text-slate-500 tabular-nums"
@@ -518,7 +523,7 @@ export function LyricBarGrid({
         ) : (
           <div className={cellClass} {...cellProps}>
             <span className="font-mono text-sm font-bold leading-none text-indigo-400/60 dark:text-indigo-400/50">
-              ↳ {seg.chord || '⌒'}
+              ↳ {seg.chord || (seg.anticipation ? '^' : '⌒')}
             </span>
           </div>
         )}

@@ -102,6 +102,21 @@ export function parseChordPositions(line: string): { text: string; chords: Chord
       continue
     }
 
+    // `[^0.5]gone[D7:4]` after a chord: the words come in half a beat before the next chord,
+    // which stays where it was. Those beats are taken from the end of the cell before (which
+    // needs its beats written, and more of them) and become a tie that carries the words.
+    if (pickup && chords.length > 0) {
+      const value = parseFloat(pickup[1])
+      const previous = chords[chords.length - 1]
+      cleanText += line.slice(lastIndex, match.index)
+      if (value > 0 && previous.beats !== undefined && previous.beats > value + 1e-9) {
+        previous.beats = Math.round((previous.beats - value) * 1000) / 1000
+        chords.push({ chord: '', position: cleanText.length, beats: value, anticipation: true })
+      }
+      lastIndex = match.index + match[0].length
+      continue
+    }
+
     // Support optional beats suffix: [Am:2] or [Am:0.25]
     // Split on the first colon to separate chord name from optional beat count
     const colonIdx = bracketContent.indexOf(':')

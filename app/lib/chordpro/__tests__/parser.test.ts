@@ -513,3 +513,56 @@ describe('tie [:N]: the chord goes on, the words come in later (headless bar)', 
     expect(line.chords.map((c) => c.chord)).toEqual(['D', ''])
   })
 })
+
+describe('[^N] in the middle of a line: the words come in ahead of the chord, the chord stays', () => {
+  const lyric = (text: string) => {
+    const line = parseChordPro(text).lines[0]
+    if (line.type !== 'lyric') throw new Error('not a lyric line')
+    return line
+  }
+  const starts = (chords: { beats?: number }[]) => {
+    let beat = 0
+    return chords.map((c) => {
+      const at = beat
+      beat += c.beats ?? 0
+      return at
+    })
+  }
+
+  it('"gone" comes in half a beat before D7, and D7 is still on the bar', () => {
+    const line = lyric("[C:1][:3]to see I've [^0.5]gone[D7:4]")
+    expect(line.text).toBe("to see I've gone")
+    expect(line.chords).toEqual([
+      { chord: 'C', position: 0, beats: 1 },
+      { chord: '', position: 0, beats: 2.5 },
+      { chord: '', position: 12, beats: 0.5, anticipation: true },
+      { chord: 'D7', position: 16, beats: 4 },
+    ])
+    // The line still lasts 8 beats; "gone" at 3.5, D7 at 4.
+    expect(starts(line.chords)).toEqual([0, 1, 3.5, 4])
+  })
+
+  it('takes the beats from a chord, not only from a tie', () => {
+    const line = lyric('[C:4]Hola [^1]mun[G:4]do')
+    expect(line.chords.map((c) => [c.chord, c.beats])).toEqual([['C', 3], ['', 1], ['G', 4]])
+    expect(starts(line.chords)).toEqual([0, 3, 4])
+  })
+
+  it('is written back the way it was typed', () => {
+    for (const text of ["[C:1][:3]to see I've [^0.5]gone[D7:4]", '[C:4]Hola [^1]mun[G:4]do']) {
+      expect(serializeLyricLine(lyric(text))).toBe(text)
+    }
+  })
+
+  it('needs the beats of the cell before, and more of them; otherwise it is just dropped from the words', () => {
+    expect(lyric('[C]to see [^0.5]gone[D7]').chords.map((c) => c.chord)).toEqual(['C', 'D7'])
+    expect(lyric('[C]to see [^0.5]gone[D7]').text).toBe('to see gone')
+    expect(lyric('[C:0.5]a [^1]gone[D7:4]').chords.map((c) => [c.chord, c.beats])).toEqual([['C', 0.5], ['D7', 4]])
+  })
+
+  it('at the start of the line it is still the levare over the line before', () => {
+    const line = lyric('[^2]Ya me [C:4]voy')
+    expect(line.pickupBeats).toBe(2)
+    expect(line.chords).toEqual([{ chord: 'C', position: 6, beats: 4 }])
+  })
+})

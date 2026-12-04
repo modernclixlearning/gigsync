@@ -88,3 +88,14 @@ describe('chordEvents with a tie [:N]', () => {
     expect(timeline.elements[1].startBeat).toBe(8)
   })
 })
+
+describe('chordEvents with words ahead of the chord [^N]', () => {
+  it('the chords keep their place: C until the bar line, D7 on it', () => {
+    const timeline = createSongTimeline("[C:1][:3]to see I've [^0.5]gone[D7:4]", 120, '4/4', options)
+    expect(chordEvents(timeline)).toEqual([
+      { chord: 'C', startBeat: 0, durationBeats: 4 },
+      { chord: 'D7', startBeat: 4, durationBeats: 4 },
+    ])
+    expect(timeline.elements[0].durationBeats).toBe(8)
+  })
+})
