@@ -29,9 +29,25 @@ export interface BeatHighlightStyle {
  * cell) and its chord label (the cell's first child) are styled separately,
  * so e.g. the lyric can light up in color while the chord gets a box.
  */
-export function beatHighlightCss(elementId: string, chordIndex: number, style: BeatHighlightStyle): string {
-  const cell = `[data-element-id="${elementId}"] [data-chord-index="${chordIndex}"]`
+export function beatHighlightCss(
+  elementId: string,
+  chordIndex: number,
+  style: BeatHighlightStyle,
+  /** The cell whose words are lit, when it is not the playing one (a syllable held over a chord). */
+  lyricIndex: number = chordIndex
+): string {
+  const cell = `[data-element-id="${elementId}"] [data-chord-index="${lyricIndex}"]`
+  const chordCell = `[data-element-id="${elementId}"] [data-chord-index="${chordIndex}"]`
   const glow = glowTextShadow(style.glowColor, style.glowIntensity)
+  // The held syllable's own chord is not the one playing: it does not light up with the words.
+  const quietChord =
+    lyricIndex !== chordIndex
+      ? `
+              /* The held words' own chord label is not the one playing */
+              ${cell} > span:first-child, ${cell} .${CHORD_LABEL_CLASS} {
+                text-shadow: none;
+              }`
+      : ''
 
   const lyric =
     style.lyricMode === 'background'
@@ -58,7 +74,7 @@ export function beatHighlightCss(elementId: string, chordIndex: number, style: B
     style.chordMode === 'background'
       ? `
               /* Chord of the beat: background box */
-              ${cell} > span:first-child {
+              ${chordCell} > span:first-child, ${chordCell} .${CHORD_LABEL_CLASS} {
                 background-color: ${style.bgColor};
                 color: #fff;
                 text-shadow: none;
@@ -67,12 +83,12 @@ export function beatHighlightCss(elementId: string, chordIndex: number, style: B
               }`
       : `
               /* Chord of the beat: lit in color */
-              ${cell} > span:first-child {
+              ${chordCell} > span:first-child, ${chordCell} .${CHORD_LABEL_CLASS} {
                 color: ${style.textColor};
                 text-shadow: ${glow};
               }`
 
-  return lyric + chord
+  return lyric + quietChord + chord
 }
 
 /** Marker class on every chord label in read mode (lyric lines, instrumentals, chords-only lines). */
