@@ -59,7 +59,17 @@ export function chordEvents(timeline: SongTimeline | null): ChordEvent[] {
     let beat = element.startBeat
     beats.forEach((durationBeats, i) => {
       const chord = chords[i]?.trim()
-      if (chord && durationBeats > 0) events.push({ chord, startBeat: beat, durationBeats })
+      if (durationBeats > 0) {
+        if (chord) {
+          events.push({ chord, startBeat: beat, durationBeats })
+        } else {
+          // A tie (`[:2]`): the chord right before it goes on, without being played again.
+          const previous = events[events.length - 1]
+          if (previous && Math.abs(previous.startBeat + previous.durationBeats - beat) < 1e-6) {
+            previous.durationBeats += durationBeats
+          }
+        }
+      }
       beat += durationBeats
     })
   }
