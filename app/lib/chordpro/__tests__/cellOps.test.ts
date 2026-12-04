@@ -8,6 +8,7 @@ import {
   duplicateLyricCells,
   lyricPrefix,
   replaceLyricPrefix,
+  sungCellIndex,
 } from '../cellOps'
 import { parseChordPro } from '../parser'
 import { serializeParsedSong } from '../serializer'
@@ -160,5 +161,41 @@ describe('lyricPrefix / replaceLyricPrefix', () => {
     const l = line('I [E6:4]love her [E6:4]')
     const r = replaceLyricPrefix(l.text, l.chords, '  ')
     expect(toChordPro(r.text, r.chords)).toBe('[E6:4]love her [E6:4]')
+  })
+})
+
+describe('sungCellIndex: the words lit while a cell plays', () => {
+  const line = (text: string) => {
+    const parsed = parseChordPro(text).lines[0]
+    if (parsed.type !== 'lyric') throw new Error('not a lyric line')
+    return parsed
+  }
+  const sung = (text: string, chordIndex: number) => {
+    const l = line(text)
+    return sungCellIndex(l.text, l.chords, chordIndex)
+  }
+
+  it('a chord that comes in under a held syllable keeps that syllable lit', () => {
+    // Cells: C (no words) · "to see I've" · "gone" (ahead) · D7 (no words)
+    const text = "[C:1][:3]to see I've [^0.5]gone[D7:4]"
+    expect(sung(text, 2)).toBe(2)
+    expect(sung(text, 3)).toBe(2)
+  })
+
+  it('punctuation alone is not words', () => {
+    expect(sung("[C:1][:3]to see I've [^0.5]gone[D7:4].", 3)).toBe(2)
+  })
+
+  it('a cell with words is its own', () => {
+    expect(sung('[C:2]Hola [G:2]mundo', 1)).toBe(1)
+    expect(sung('[C:2]Hola [G:2]mundo', 0)).toBe(0)
+  })
+
+  it('before anything is sung in the line, it is the playing cell', () => {
+    expect(sung("[C:1][:3]to see I've [^0.5]gone[D7:4]", 0)).toBe(0)
+  })
+
+  it('a held word goes on over several empty cells', () => {
+    expect(sung('[C:2]Hola [D:1][E:1]', 2)).toBe(0)
   })
 })

@@ -64,3 +64,22 @@ describe('pickupHighlightCss', () => {
     expect(css).toContain('color: #38bdf8;')
   })
 })
+
+describe('beatHighlightCss with the words held over the chord', () => {
+  const style = { ...STYLE, lyricMode: 'text' as const, chordMode: 'text' as const }
+
+  it('lights the held words in one cell and the chord playing in another', () => {
+    const css = beatHighlightCss('l3', 3, style, 2)
+    // Words: cell 2.
+    expect(css).toMatch(/\[data-chord-index="2"\] \{[^}]*color: #38bdf8/)
+    // Chord: the label of cell 3.
+    expect(css).toMatch(/\[data-chord-index="3"\] > span:first-child, [^{]*\[data-chord-index="3"\] \.gs-chord \{[^}]*color: #38bdf8/)
+    // The held words' own chord label does not glow as if it were playing.
+    expect(css).toMatch(/\[data-chord-index="2"\] > span:first-child, [^{]*\[data-chord-index="2"\] \.gs-chord \{[^}]*text-shadow: none/)
+  })
+
+  it('with the same cell, it is as before', () => {
+    expect(beatHighlightCss('l3', 1, style, 1)).toBe(beatHighlightCss('l3', 1, style))
+    expect(beatHighlightCss('l3', 1, style)).not.toContain('text-shadow: none')
+  })
+})

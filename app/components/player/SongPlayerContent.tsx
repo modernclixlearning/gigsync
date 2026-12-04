@@ -59,6 +59,7 @@ import { useSpaceToPlay } from '~/hooks/useSpaceToPlay'
 import { isSongFinished, resolvePlaybackPreferences } from '~/lib/playback'
 import { AutoAdvanceBanner } from '~/components/player/AutoAdvanceBanner'
 import { beatHighlightCss, chordColorsCss, pickupHighlightCss } from '~/components/player/beatHighlightCss'
+import { sungCellIndex } from '~/lib/chordpro/cellOps'
 
 export interface SetlistContext {
   setlistId: string
@@ -1094,6 +1095,12 @@ export function SongPlayerContent({
             glowIntensity: player.state.beatHighlightGlowIntensity,
           }
           const chordIdx = autoScroll.currentChordIndex
+          // A chord with no words under it (D7 after `[^0.5]gone`) leaves the held syllable lit.
+          const activeContent = autoScroll.timeline?.elements.find((e) => e.id === eid)?.content
+          const lyricIdx =
+            chordIdx !== null && activeContent && 'type' in activeContent && activeContent.type === 'lyric'
+              ? sungCellIndex(activeContent.text, activeContent.chords, chordIdx)
+              : chordIdx
           return (
             <style>{`
               /* Dim all non-active lines */
@@ -1111,7 +1118,7 @@ export function SongPlayerContent({
               [data-element-id="${eid}"] {
                 opacity: 1;
               }
-              ${chordIdx !== null ? beatHighlightCss(eid, chordIdx, highlightStyle) : ''}
+              ${chordIdx !== null ? beatHighlightCss(eid, chordIdx, highlightStyle, lyricIdx ?? chordIdx) : ''}
               ${autoScroll.pickupElementId ? pickupHighlightCss(autoScroll.pickupElementId, highlightStyle) : ''}
             `}</style>
           )

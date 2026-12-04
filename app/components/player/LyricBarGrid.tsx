@@ -58,6 +58,7 @@ import { SettingsStepper } from '~/components/profile/SettingsSection'
 import { useBubbleMenu } from './useBubbleMenu'
 import { BubbleMenu } from './BubbleMenu'
 import type { BubbleMenuAction } from './BubbleMenu'
+import { CHORD_LABEL_CLASS } from './beatHighlightCss'
 
 interface LyricBarGridProps {
   line: LyricParsedLine
@@ -430,7 +431,7 @@ export function LyricBarGrid({
             isSeekEnabled && 'cursor-pointer hover:bg-white/5',
           )}
         >
-          <span className="font-mono font-bold text-sky-400/80 dark:text-sky-400/80 text-indigo-500 leading-none" style={{ fontSize: chordFontSize }}>
+          <span className={cn(CHORD_LABEL_CLASS, 'font-mono font-bold text-sky-400/80 dark:text-sky-400/80 text-indigo-500 leading-none')} style={{ fontSize: chordFontSize }}>
             {/* A tie keeps the row's height but shows nothing: the chord is the one before. */}
             {seg.chord || '\u00A0'}
           </span>

@@ -25,6 +25,21 @@ function splitCells(text: string, chords: ChordPosition[]): LyricCells {
   return { prefix, texts }
 }
 
+/**
+ * The cell whose words are being sung while cell `chordIndex` plays. A cell with no words
+ * (a chord that comes in under a held syllable, like D7 after `[^0.5]gone`) keeps the last
+ * words before it lit: the syllable goes on over the chord. When nothing has been sung
+ * yet in the line, it is the playing cell itself.
+ */
+export function sungCellIndex(text: string, chords: ChordPosition[], chordIndex: number): number {
+  const { texts } = splitCells(text, chords)
+  const hasWords = (t: string | undefined) => !!t && /[\p{L}\p{N}]/u.test(t)
+  for (let i = Math.min(chordIndex, texts.length - 1); i >= 0; i--) {
+    if (hasWords(texts[i])) return i
+  }
+  return chordIndex
+}
+
 function joinCells(
   prefix: string,
   cells: { chord: ChordPosition; text: string }[]
