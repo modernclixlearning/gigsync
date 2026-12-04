@@ -71,9 +71,19 @@ export function serializeLyricLine(line: LyricParsedLine): string {
   if (chords.length === 0) return text
 
   // Levare marker only makes sense with words before the first chord.
-  const hasPrefix = text.slice(0, Math.min(...chords.map((c) => c.position))).trim() !== ''
-  let result = line.pickupBeats && hasPrefix ? `[^${line.pickupBeats}]` : ''
+  const firstChordPos = Math.min(...chords.map((c) => c.position))
+  const hasPrefix = text.slice(0, firstChordPos).trim() !== ''
+  let result = ''
   let lastPos = 0
+  if (line.pickupBeats && hasPrefix) {
+    // One mark per part of the levare, where it was typed; otherwise one mark for all of it.
+    const parts = line.pickupParts && line.pickupParts.length > 1 ? line.pickupParts : [{ position: 0, beats: line.pickupBeats }]
+    for (const part of parts) {
+      const at = Math.min(part.position, firstChordPos)
+      result += text.slice(lastPos, at) + `[^${part.beats}]`
+      lastPos = at
+    }
+  }
   chords.forEach((cp, i) => {
     result += text.slice(lastPos, cp.position)
     lastPos = cp.position

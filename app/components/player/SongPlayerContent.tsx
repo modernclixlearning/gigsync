@@ -59,7 +59,8 @@ import { useSpaceToPlay } from '~/hooks/useSpaceToPlay'
 import { isSongFinished, resolvePlaybackPreferences } from '~/lib/playback'
 import { AutoAdvanceBanner } from '~/components/player/AutoAdvanceBanner'
 import { beatHighlightCss, chordColorsCss, pickupHighlightCss } from '~/components/player/beatHighlightCss'
-import { sungCellIndex } from '~/lib/chordpro/cellOps'
+import { lastSungCellIndex, sungCellIndex } from '~/lib/chordpro/cellOps'
+import { lastPickupPart, pickupPartAt } from '~/lib/chordpro/pickup'
 
 export interface SetlistContext {
   setlistId: string
@@ -397,6 +398,15 @@ export function SongPlayerContent({
   const leadInPickup = autoScroll.leadInPickup
   const leadInRef = useRef(leadInPickup)
   leadInRef.current = leadInPickup
+  // The parts of that levare (`[^0.5]the [^0.5]sun`), when all of it is sung in the lead-in.
+  const leadInPartsRef = useRef<number[] | null>(null)
+  leadInPartsRef.current = (() => {
+    if (!leadInPickup) return null
+    const content = autoScroll.timeline?.elements.find((e) => e.id === leadInPickup.elementId)?.content
+    if (!content || !('type' in content) || content.type !== 'lyric') return null
+    const parts = content.pickupParts
+    return parts && parts.length > 1 && content.pickupBeats === leadInPickup.beats ? parts.map((p) => p.beats) : null
+  })()
   const currentBeatRef = useRef(autoScroll.currentBeat)
   currentBeatRef.current = autoScroll.currentBeat
   // A song that starts with an incomplete bar (an intro fill that comes in on the "and" of 3):
@@ -442,6 +452,7 @@ export function SongPlayerContent({
       timeSignature: song.timeSignature,
       bars: playbackPrefs.countInEnabled ? Math.max(playbackPrefs.countInBars, pickupBars) : pickupBars,
       ...(pickup ? { pickupBeats: pickup.beats } : {}),
+      ...(pickup && leadInPartsRef.current ? { pickupParts: leadInPartsRef.current } : {}),
       ...(anacrusisBeats > 0 ? { songStartsBeforeEnd: anacrusisBeats } : {}),
       volume: playbackPrefs.metronomeVolume / 100,
       onDone: () => {
@@ -1070,7 +1081,7 @@ export function SongPlayerContent({
             bgColor: player.state.beatHighlightBgColor,
             glowColor: player.state.beatHighlightGlowColor ?? player.state.beatHighlightTextColor,
             glowIntensity: player.state.beatHighlightGlowIntensity,
-          })}
+          }, countIn.pickupPart ?? undefined)}
         `}</style>
       )}
 
@@ -1097,10 +1108,24 @@ export function SongPlayerContent({
           const chordIdx = autoScroll.currentChordIndex
           // A chord with no words under it (D7 after `[^0.5]gone`) leaves the held syllable lit.
           const activeContent = autoScroll.timeline?.elements.find((e) => e.id === eid)?.content
+          const activeLyric = activeContent && 'type' in activeContent && activeContent.type === 'lyric' ? activeContent : null
           const lyricIdx =
-            chordIdx !== null && activeContent && 'type' in activeContent && activeContent.type === 'lyric'
-              ? sungCellIndex(activeContent.text, activeContent.chords, chordIdx)
-              : chordIdx
+            chordIdx !== null && activeLyric ? sungCellIndex(activeLyric.text, activeLyric.chords, chordIdx) : chordIdx
+          // …and a levare held over the first chords (`[^0.5]sun[C:2] [F:2]`): until a cell with
+          // words comes, the last word of the levare stays lit.
+          const holdsPickup =
+            chordIdx !== null &&
+            !!activeLyric?.pickupBeats &&
+            lastSungCellIndex(activeLyric.text, activeLyric.chords, chordIdx) === null
+          // The levare being sung over the end of the line before: one part at a time.
+          const pickupElement = autoScroll.pickupElementId
+            ? autoScroll.timeline?.elements.find((e) => e.id === autoScroll.pickupElementId)
+            : undefined
+          const pickupContent = pickupElement?.content
+          const pickupPart =
+            pickupElement && pickupContent && 'type' in pickupContent && pickupContent.type === 'lyric' && pickupContent.pickupBeats
+              ? pickupPartAt(pickupContent, autoScroll.preciseBeat - (pickupElement.startBeat - pickupContent.pickupBeats))
+              : undefined
           return (
             <style>{`
               /* Dim all non-active lines */
@@ -1119,7 +1144,8 @@ export function SongPlayerContent({
                 opacity: 1;
               }
               ${chordIdx !== null ? beatHighlightCss(eid, chordIdx, highlightStyle, lyricIdx ?? chordIdx) : ''}
-              ${autoScroll.pickupElementId ? pickupHighlightCss(autoScroll.pickupElementId, highlightStyle) : ''}
+              ${autoScroll.pickupElementId ? pickupHighlightCss(autoScroll.pickupElementId, highlightStyle, pickupPart) : ''}
+              ${holdsPickup && activeLyric ? pickupHighlightCss(eid, highlightStyle, lastPickupPart(activeLyric)) : ''}
             `}</style>
           )
         })()}

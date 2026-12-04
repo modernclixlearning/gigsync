@@ -23,6 +23,7 @@
 import { useEffect, useRef } from 'react'
 import { cn } from '~/lib/utils'
 import { splitLineIntoSegments, type LyricParsedLine } from '~/lib/chordpro'
+import { pickupSegments } from '~/lib/chordpro/pickup'
 import { calculateElementDuration, type TimelineCalculationOptions } from '~/lib/timeline'
 
 interface VerseEntry {
@@ -153,7 +154,19 @@ export function LyricVerseRow({
 
         return (
           <span key={entry.elementId} data-element-id={entry.elementId}>
-            {prefix && <span data-pickup>{prefix}</span>}
+            {/* The levare, one piece per part (`[^0.5]the [^0.5]sun`) so each lights up on its own beat */}
+            {prefix &&
+              (pickupSegments(entry.line).length > 1 ? (
+                pickupSegments(entry.line).map((part, p) => (
+                  <span key={`p${p}`} data-pickup data-pickup-part={p}>
+                    {part}
+                  </span>
+                ))
+              ) : (
+                <span data-pickup data-pickup-part={0}>
+                  {prefix}
+                </span>
+              ))}
             {segments.map((seg, i) => (
               <span
                 key={i}

@@ -26,18 +26,26 @@ function splitCells(text: string, chords: ChordPosition[]): LyricCells {
 }
 
 /**
+ * The last cell, up to `chordIndex`, with words in it — null when none of the line's cells
+ * has been sung yet (a line that starts with chords and no words, or a levare still held).
+ */
+export function lastSungCellIndex(text: string, chords: ChordPosition[], chordIndex: number): number | null {
+  const { texts } = splitCells(text, chords)
+  const hasWords = (t: string | undefined) => !!t && /[\p{L}\p{N}]/u.test(t)
+  for (let i = Math.min(chordIndex, texts.length - 1); i >= 0; i--) {
+    if (hasWords(texts[i])) return i
+  }
+  return null
+}
+
+/**
  * The cell whose words are being sung while cell `chordIndex` plays. A cell with no words
  * (a chord that comes in under a held syllable, like D7 after `[^0.5]gone`) keeps the last
  * words before it lit: the syllable goes on over the chord. When nothing has been sung
  * yet in the line, it is the playing cell itself.
  */
 export function sungCellIndex(text: string, chords: ChordPosition[], chordIndex: number): number {
-  const { texts } = splitCells(text, chords)
-  const hasWords = (t: string | undefined) => !!t && /[\p{L}\p{N}]/u.test(t)
-  for (let i = Math.min(chordIndex, texts.length - 1); i >= 0; i--) {
-    if (hasWords(texts[i])) return i
-  }
-  return chordIndex
+  return lastSungCellIndex(text, chords, chordIndex) ?? chordIndex
 }
 
 function joinCells(

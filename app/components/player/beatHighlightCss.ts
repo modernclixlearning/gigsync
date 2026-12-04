@@ -114,9 +114,14 @@ export function chordColorsCss(scope: string, textColor: string | null, bgColor:
  * `[^N]`): its line lights up and those words get the lyric highlight,
  * while the previous line's last chord is still playing.
  */
-export function pickupHighlightCss(elementId: string, style: BeatHighlightStyle): string {
+export function pickupHighlightCss(
+  elementId: string,
+  style: BeatHighlightStyle,
+  /** The part of the levare being sung (`[^0.5]the [^0.5]sun`); all of it when omitted. */
+  part?: number
+): string {
   const line = `[data-element-id="${elementId}"]`
-  const words = `${line} [data-pickup]`
+  const words = part === undefined ? `${line} [data-pickup]` : `${line} [data-pickup-part="${part}"]`
   const lit =
     style.lyricMode === 'background'
       ? `background-color: ${style.bgColor}; color: #fff; border-radius: 0.25em; padding: 0 0.15em;`

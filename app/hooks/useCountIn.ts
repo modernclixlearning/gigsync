@@ -24,6 +24,11 @@ export interface CountInOptions {
    */
   pickupBeats?: number
   /**
+   * The levare split in parts (`[^0.5]the [^0.5]sun`): the beats of each, in order, adding
+   * up to `pickupBeats`. `pickupPart` then says which one is being sung.
+   */
+  pickupParts?: number[]
+  /**
    * The song starts this many beats before the end of the count: it begins with an
    * incomplete bar (an intro fill that comes in on the "and" of 3), whose beats are
    * the last of the bar being counted. The count goes on to the end of the bar —
@@ -44,6 +49,8 @@ export interface UseCountInReturn {
   isCountingIn: boolean
   /** True while the levare of the first line is being sung (the last `pickupBeats` of the count). */
   isPickup: boolean
+  /** The part of the levare being sung, with `pickupParts`; null otherwise. */
+  pickupPart: number | null
   start: (options: CountInOptions) => Promise<void>
   cancel: () => void
 }
@@ -60,6 +67,7 @@ export function useCountIn(): UseCountInReturn {
   const [count, setCount] = useState<number | null>(null)
   const [isCountingIn, setIsCountingIn] = useState(false)
   const [isPickup, setIsPickup] = useState(false)
+  const [pickupPart, setPickupPart] = useState<number | null>(null)
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([])
   const synthRef = useRef<Tone.Synth | null>(null)
 
@@ -71,10 +79,11 @@ export function useCountIn(): UseCountInReturn {
     setCount(null)
     setIsCountingIn(false)
     setIsPickup(false)
+    setPickupPart(null)
   }, [])
 
   const start = useCallback(
-    async ({ bpm, beatsPerBar, timeSignature, bars, volume = 1, pickupBeats, songStartsBeforeEnd, onDone }: CountInOptions) => {
+    async ({ bpm, beatsPerBar, timeSignature, bars, volume = 1, pickupBeats, pickupParts, songStartsBeforeEnd, onDone }: CountInOptions) => {
       cancel()
       if (Tone.context.state !== 'running') await Tone.start()
 
@@ -112,6 +121,14 @@ export function useCountIn(): UseCountInReturn {
       }
       if (pickupFrom < total) {
         timersRef.current.push(setTimeout(() => setIsPickup(true), msUntil(t0 + pickupFrom * interval)))
+        // Each part of a split levare lights up on its own beat.
+        if (pickupParts && pickupParts.length > 1) {
+          let at = pickupFrom
+          pickupParts.forEach((beats, part) => {
+            timersRef.current.push(setTimeout(() => setPickupPart(part), msUntil(t0 + at * interval)))
+            at += beats
+          })
+        }
       }
       // The song comes in before the count is over: start it there, and let the count run out.
       if (headStart > 0) {
@@ -127,6 +144,7 @@ export function useCountIn(): UseCountInReturn {
           setCount(null)
           setIsCountingIn(false)
           setIsPickup(false)
+          setPickupPart(null)
           if (headStart === 0) onDone()
         }, msUntil(t0 + total * interval))
       )
@@ -136,5 +154,5 @@ export function useCountIn(): UseCountInReturn {
 
   useEffect(() => cancel, [cancel])
 
-  return { count, isCountingIn, isPickup, start, cancel }
+  return { count, isCountingIn, isPickup, pickupPart, start, cancel }
 }

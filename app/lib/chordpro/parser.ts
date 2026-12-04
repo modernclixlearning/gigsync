@@ -16,6 +16,7 @@ import type {
   ChordProSong,
   LyricLine,
   DirectiveLine,
+  PickupPart,
 } from './types'
 
 import { transposeChord } from './transpose'
@@ -82,13 +83,19 @@ export function parseDirective(line: string): { key: keyof ChordProDirectives; v
 /** Levare marker at the start of a line: `[^1.5]I [E6]love her` (see LyricParsedLine.pickupBeats). */
 const PICKUP_MARKER = /^\^(\d+(?:\.\d+)?)$/
 
-export function parseChordPositions(line: string): { text: string; chords: ChordPosition[]; pickupBeats?: number } {
+export function parseChordPositions(line: string): {
+  text: string
+  chords: ChordPosition[]
+  pickupBeats?: number
+  pickupParts?: PickupPart[]
+} {
   const chordRegex = /\[([^\]]+)\]/g
   const chords: ChordPosition[] = []
   let cleanText = ''
   let lastIndex = 0
   let match
   let pickupBeats: number | undefined
+  const pickupParts: PickupPart[] = []
 
   while ((match = chordRegex.exec(line)) !== null) {
     const bracketContent = match[1]
@@ -97,7 +104,23 @@ export function parseChordPositions(line: string): { text: string; chords: Chord
     const pickup = bracketContent.match(PICKUP_MARKER)
     if (pickup && chords.length === 0 && pickupBeats === undefined && !line.slice(0, match.index).trim()) {
       const value = parseFloat(pickup[1])
-      if (value > 0) pickupBeats = value
+      if (value > 0) {
+        pickupBeats = value
+        pickupParts.push({ position: cleanText.length, beats: value })
+      }
+      lastIndex = match.index + match[0].length
+      continue
+    }
+
+    // `[^0.5]the [^0.5]sun[C:2]`: another mark before the first chord splits the levare —
+    // "the" is sung for half a beat, then "sun" for half a beat until the chord.
+    if (pickup && chords.length === 0 && pickupBeats !== undefined) {
+      const value = parseFloat(pickup[1])
+      cleanText += line.slice(lastIndex, match.index)
+      if (value > 0) {
+        pickupBeats = Math.round((pickupBeats + value) * 1000) / 1000
+        pickupParts.push({ position: cleanText.length, beats: value })
+      }
       lastIndex = match.index + match[0].length
       continue
     }
@@ -155,7 +178,8 @@ export function parseChordPositions(line: string): { text: string; chords: Chord
 
   cleanText += line.slice(lastIndex)
 
-  return pickupBeats !== undefined ? { text: cleanText, chords, pickupBeats } : { text: cleanText, chords }
+  if (pickupBeats === undefined) return { text: cleanText, chords }
+  return pickupParts.length > 1 ? { text: cleanText, chords, pickupBeats, pickupParts } : { text: cleanText, chords, pickupBeats }
 }
 
 /**
@@ -218,7 +242,7 @@ export function parseLine(line: string, transpose = 0, forceUseFlats?: boolean):
   }
 
   // Regular lyric line with optional chords
-  const { text, chords, pickupBeats } = parseChordPositions(line)
+  const { text, chords, pickupBeats, pickupParts } = parseChordPositions(line)
 
   // Apply transpose
   const transposedChords = chords.map(c => ({
@@ -231,7 +255,8 @@ export function parseLine(line: string, transpose = 0, forceUseFlats?: boolean):
     raw: line,
     text: text || ' ', // Space for chord-only lines
     chords: transposedChords,
-    ...(pickupBeats !== undefined && chords.length > 0 ? { pickupBeats } : {})
+    ...(pickupBeats !== undefined && chords.length > 0 ? { pickupBeats } : {}),
+    ...(pickupParts && chords.length > 0 ? { pickupParts } : {})
   } as LyricParsedLine
 }
 
