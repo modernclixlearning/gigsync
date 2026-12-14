@@ -26,6 +26,8 @@ import {
   isInstrumentalSectionType,
   parseChordBars,
   isValidChord,
+  isNoChord,
+  NO_CHORD,
   parseInstrumentalSection,
   createChordsOnlyLine,
 } from './instrumental'
@@ -158,11 +160,13 @@ export function parseChordPositions(line: string): {
       continue
     }
 
-    // Check if it's a valid chord (not a section marker)
-    if (isValidChord(chordName)) {
+    // `[N.C.:2]`: a cell with no chord — it lasts its beats and is not played (a rest in the
+    // middle of a verse). Anything else must be a chord, not a section marker.
+    const noChord = isNoChord(chordName)
+    if (noChord || isValidChord(chordName)) {
       cleanText += line.slice(lastIndex, match.index)
 
-      const cp: ChordPosition = { chord: chordName, position: cleanText.length }
+      const cp: ChordPosition = { chord: noChord ? NO_CHORD : chordName, position: cleanText.length }
 
       if (beatsSuffix !== undefined) {
         const beatsValue = parseFloat(beatsSuffix)
@@ -388,7 +392,7 @@ export function parseChordProLegacy(text: string): ChordProSong {
  */
 export function stripChords(text: string): string {
   return text.replace(/\[([^\]]+)\]/g, (match, content) => {
-    return isValidChord(content) ? '' : match
+    return isValidChord(content) || isNoChord(String(content).split(':')[0]) ? '' : match
   })
 }
 
