@@ -24,6 +24,7 @@ import { useEffect, useRef } from 'react'
 import { cn } from '~/lib/utils'
 import { splitLineIntoSegments, type LyricParsedLine } from '~/lib/chordpro'
 import { pickupSegments } from '~/lib/chordpro/pickup'
+import { isSilentChord } from '~/lib/chordpro'
 import { calculateElementDuration, type TimelineCalculationOptions } from '~/lib/timeline'
 
 interface VerseEntry {
@@ -190,7 +191,11 @@ export function LyricVerseRow({
                 {seg.chord && (
                   <span
                     aria-hidden
-                    className="gs-chord absolute -top-[0.9em] left-0 font-mono font-bold text-sky-400/70 leading-none select-none"
+                    className={cn(
+                      'gs-chord absolute -top-[0.9em] left-0 font-mono font-bold text-sky-400/70 leading-none select-none',
+                      // "No chord" reads as a rest: softer than a chord.
+                      isSilentChord(seg.chord) && 'opacity-50'
+                    )}
                     style={{ fontSize: chordFontSize }}
                   >
                     {seg.chord}

@@ -29,7 +29,7 @@ import {
 import { SortableContext, useSortable } from '@dnd-kit/sortable'
 import { cn } from '~/lib/utils'
 import type { ChordPosition, LyricParsedLine } from '~/lib/chordpro'
-import { transposeChord } from '~/lib/chordpro'
+import { isSilentChord, transposeChord } from '~/lib/chordpro'
 import {
   deleteLyricCells,
   duplicateLyricCells,
@@ -431,7 +431,7 @@ export function LyricBarGrid({
             isSeekEnabled && 'cursor-pointer hover:bg-white/5',
           )}
         >
-          <span className={cn(CHORD_LABEL_CLASS, 'font-mono font-bold text-sky-400/80 dark:text-sky-400/80 text-indigo-500 leading-none')} style={{ fontSize: chordFontSize }}>
+          <span className={cn(CHORD_LABEL_CLASS, 'font-mono font-bold text-sky-400/80 dark:text-sky-400/80 text-indigo-500 leading-none', isSilentChord(seg.chord) && 'opacity-50')} style={{ fontSize: chordFontSize }}>
             {/* A tie keeps the row's height but shows nothing: the chord is the one before. */}
             {seg.chord || '\u00A0'}
           </span>
@@ -494,6 +494,7 @@ export function LyricBarGrid({
                     }}
                     className={cn(
                       'cursor-pointer rounded px-0.5 font-mono text-sm font-bold leading-none text-indigo-600 dark:text-indigo-400',
+                      isSilentChord(seg.chord) && 'opacity-50',
                       'hover:bg-indigo-50 hover:ring-2 hover:ring-indigo-300 dark:hover:bg-indigo-900/20 dark:hover:ring-indigo-700'
                     )}
                   >

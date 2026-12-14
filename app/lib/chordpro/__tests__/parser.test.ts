@@ -566,3 +566,57 @@ describe('[^N] in the middle of a line: the words come in ahead of the chord, th
     expect(line.chords).toEqual([{ chord: 'C', position: 6, beats: 4 }])
   })
 })
+
+describe('[N.C.] in a lyric line: a rest in the middle of a verse', () => {
+  const lyric = (text: string, transpose = 0) => {
+    const line = parseChordPro(text, transpose).lines[0]
+    if (line.type !== 'lyric') throw new Error('not a lyric line')
+    return line
+  }
+
+  it('"[N.C.:2]pausa" is a cell of 2 beats with no chord, and the words stay in the text', () => {
+    const line = lyric('[C:2]Hola [N.C.:2]pausa [G:4]mundo')
+    expect(line.text).toBe('Hola pausa mundo')
+    expect(line.chords).toEqual([
+      { chord: 'C', position: 0, beats: 2 },
+      { chord: 'N.C.', position: 5, beats: 2 },
+      { chord: 'G', position: 11, beats: 4 },
+    ])
+  })
+
+  it('takes the other ways to write it, and no beats', () => {
+    for (const mark of ['[N.C.]', '[NC]', '[n.c.]', '[N.C]']) {
+      const line = lyric(`[C]Hola ${mark}pausa [G]mundo`)
+      expect(line.text).toBe('Hola pausa mundo')
+      expect(line.chords.map((c) => c.chord)).toEqual(['C', 'N.C.', 'G'])
+    }
+    expect(lyric('[C:2]Hola [NC:1.5]pausa').chords[1]).toEqual({ chord: 'N.C.', position: 5, beats: 1.5 })
+  })
+
+  it('is written back as N.C. with its beats', () => {
+    const text = '[C:2]Hola [N.C.:2]pausa [G:4]mundo'
+    expect(serializeLyricLine(lyric(text))).toBe(text)
+    expect(serializeLyricLine(lyric('[C]Hola [NC]pausa'))).toBe('[C]Hola [N.C.]pausa')
+  })
+
+  it('stays as it is when the song is transposed', () => {
+    expect(lyric('[C:2]Hola [N.C.:2]pausa [G:4]mundo', 2).chords.map((c) => c.chord)).toEqual(['D', 'N.C.', 'A'])
+  })
+
+  it('is taken out with the other chord marks, and is not listed as a chord', () => {
+    expect(stripChords('[C:2]Hola [N.C.:2]pausa [N.C.]y')).toBe('[C:2]Hola pausa y')
+    expect(extractChords('[C]Hola [N.C.]pausa [G]mundo')).toEqual(['C', 'G'])
+  })
+
+  it('goes with a tie and with words ahead of the chord', () => {
+    expect(lyric('[C:2]Hola [N.C.:1][:1]pausa [G:4]mundo').chords.map((c) => [c.chord, c.beats])).toEqual([
+      ['C', 2], ['N.C.', 1], ['', 1], ['G', 4],
+    ])
+    const ahead = lyric('[N.C.:4]a [^1]sol [G:4]mundo')
+    expect(ahead.chords.map((c) => [c.chord, c.beats])).toEqual([['N.C.', 3], ['', 1], ['G', 4]])
+  })
+
+  it('a section header is still a section', () => {
+    expect(parseChordPro('[Verse]').lines[0].type).not.toBe('lyric')
+  })
+})

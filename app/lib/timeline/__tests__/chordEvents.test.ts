@@ -33,8 +33,8 @@ describe('chordEvents', () => {
       { chord: 'Am', startBeat: 28, durationBeats: 4 },
       { chord: 'Em', startBeat: 32, durationBeats: 4 },
       { chord: 'Am', startBeat: 36, durationBeats: 4 },
-      // [N.C.] isn't a chord for the sheet either: the line is D for its 2 bars.
-      { chord: 'D', startBeat: 40, durationBeats: 8 },
+      // [N.C.] is a cell of silence: the line's 2 bars are split between it and D.
+      { chord: 'D', startBeat: 44, durationBeats: 4 },
     ])
   })
 
@@ -133,5 +133,33 @@ describe('chordEvents with a cell of no chord (N.C.)', () => {
   it('is not an anacrusis, even with a short rest: it starts the bar count at the start', () => {
     const timeline = createSongTimeline('[Intro | 2 bars]\nN.C. | Am |', 120, '4/4', options)
     expect(chordEvents(timeline)).toEqual([{ chord: 'Am', startBeat: 4, durationBeats: 4 }])
+  })
+})
+
+describe('chordEvents with [N.C.] in a lyric line', () => {
+  const timelineOf = (lyrics: string) => createSongTimeline(lyrics, 120, '4/4', options)
+
+  it('the rest does not sound, and the line lasts all its beats', () => {
+    const timeline = timelineOf('[C:2]Hola [N.C.:2]pausa [G:4]mundo')
+    expect(chordEvents(timeline)).toEqual([
+      { chord: 'C', startBeat: 0, durationBeats: 2 },
+      { chord: 'G', startBeat: 4, durationBeats: 4 },
+    ])
+    expect(timeline.elements[0].durationBeats).toBe(8)
+  })
+
+  it('a tie after the rest does not stretch the chord before it', () => {
+    expect(chordEvents(timelineOf('[C:2]Hola [N.C.:1][:1]pausa [G:4]mundo'))).toEqual([
+      { chord: 'C', startBeat: 0, durationBeats: 2 },
+      { chord: 'G', startBeat: 4, durationBeats: 4 },
+    ])
+  })
+
+  it('without beats it takes its share of the line, like any chord', () => {
+    expect(chordEvents(timelineOf('[C]Hola [N.C.]pausa [G]mundo \n[D]fin'))).toEqual([
+      { chord: 'C', startBeat: 0, durationBeats: 8 / 3 },
+      { chord: 'G', startBeat: 16 / 3, durationBeats: 8 / 3 },
+      { chord: 'D', startBeat: 8, durationBeats: 8 },
+    ])
   })
 })
