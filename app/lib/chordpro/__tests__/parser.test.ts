@@ -3,6 +3,8 @@ import {
   parseChordPro,
   parseChordProLegacy,
   parseLine,
+  stripLeadingInvisible,
+  splitLyricLines,
   stripChords,
   extractChords,
 } from '../parser'
@@ -618,5 +620,123 @@ describe('[N.C.] in a lyric line: a rest in the middle of a verse', () => {
 
   it('a section header is still a section', () => {
     expect(parseChordPro('[Verse]').lines[0].type).not.toBe('lyric')
+  })
+})
+
+describe('invisible characters at the start of a line', () => {
+  const ZWSP = '\u200B'
+  const INVISIBLES = ['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\u200E', '\u200F', '\u00AD']
+  const lyric = (text: string) => {
+    const line = parseChordPro(text).lines[0]
+    if (line.type !== 'lyric') throw new Error('not a lyric line')
+    return line
+  }
+
+  it('do not stop "[^1]" from being the levare, whichever it is', () => {
+    for (const invisible of INVISIBLES) {
+      const line = lyric(`${invisible}[^1]es[Ab7:4]pina en el cora[G7:4]zón`)
+      expect(line.pickupBeats).toBe(1)
+      expect(line.text).toBe('espina en el corazón')
+    }
+  })
+
+  it('the pasted line reads exactly as the clean one', () => {
+    const clean = 'de[Bb7:2]jándome [Bb7/Ab:2]el alma he[Eb/G:4]rida\n[^1]es[Ab7:4]pina en el cora[G7:4]zón'
+    const pasted = clean.replace('\n', '\n' + ZWSP)
+    const strip = (song: ReturnType<typeof parseChordPro>) =>
+      song.lines.map((l) => (l.type === 'lyric' ? { text: l.text, chords: l.chords, pickupBeats: l.pickupBeats } : l.type))
+    expect(strip(parseChordPro(pasted))).toEqual(strip(parseChordPro(clean)))
+  })
+
+  it('also in front of a section header, a directive and a chord line', () => {
+    expect(parseChordPro(`${ZWSP}[Intro | 4 bars]`).lines[0].type).toBe('instrumental')
+    expect(parseChordPro(`${ZWSP}{title: Mi canción}`).directives.title).toBe('Mi canción')
+    const chords = parseChordPro(`${ZWSP}Am | G | C |`).lines[0]
+    expect(chords.type).toBe('chords-only')
+  })
+
+  it('a line with only invisible characters is an empty line', () => {
+    expect(parseChordPro(ZWSP).lines[0].type).toBe('empty')
+    expect(parseLine(`${ZWSP}${ZWSP}`).type).toBe('empty')
+  })
+
+  it('keeps the spaces and anything invisible in the middle of the line', () => {
+    expect(stripLeadingInvisible(`  ${ZWSP}  hola`)).toBe('    hola')
+    expect(stripLeadingInvisible(`ho${ZWSP}la`)).toBe(`ho${ZWSP}la`)
+    expect(stripLeadingInvisible('[C]hola')).toBe('[C]hola')
+  })
+})
+
+describe('line breaks that are not LF, and invisible characters inside a mark', () => {
+  const PAIR = 'de[Bb7:2]jándome [Bb7/Ab:2]el alma he[Eb/G:4]rida@@BREAK[^1]es[Ab7:4]pina en el cora[G7:4]zón,'
+  const read = (text: string) =>
+    parseChordPro(text).lines.map((l) =>
+      l.type === 'lyric' ? { text: l.text, chords: l.chords.map((c) => c.chord), pickupBeats: l.pickupBeats } : l.type
+    )
+  const reference = read(PAIR.replace('@@BREAK', '\n'))
+
+  it('the reference reads as two lines, the second one with its levare', () => {
+    expect(reference).toHaveLength(2)
+    expect(reference[1]).toMatchObject({ text: 'espina en el corazón,', pickupBeats: 1 })
+  })
+
+  it.each([
+    ['CRLF', '\r\n'],
+    ['a lone CR', '\r'],
+    ['the Unicode line separator', '\u2028'],
+    ['the Unicode paragraph separator', '\u2029'],
+    ['NEL', '\u0085'],
+  ])('%s breaks the line, so "[^1]" starts the second one', (_name, brk) => {
+    expect(read(PAIR.replace('@@BREAK', brk))).toEqual(reference)
+  })
+
+  it('combines them with a hidden character at the start of the second line', () => {
+    expect(read(PAIR.replace('@@BREAK', '\u2028\u200B\u200B'))).toEqual(reference)
+  })
+
+  it('an invisible character inside the mark is not part of it', () => {
+    for (const mark of ['[\u200B^1]', '[^\u200B1]', '[^1\u200B]']) {
+      expect(read(PAIR.replace('[^1]', mark).replace('@@BREAK', '\n'))).toEqual(reference)
+    }
+    expect(parseChordPro('[Ab7\u200B:4]pina').lines[0]).toMatchObject({ chords: [{ chord: 'Ab7', beats: 4 }] })
+  })
+
+  it('splitLyricLines splits on all of them and nothing else', () => {
+    expect(splitLyricLines('a\nb\r\nc\rd\u2028e\u2029f\u0085g')).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+    expect(splitLyricLines('sin saltos')).toEqual(['sin saltos'])
+    expect(splitLyricLines('a\n\nb')).toEqual(['a', '', 'b'])
+  })
+})
+
+describe('a song pasted with zero-width spaces (as in the real case)', () => {
+  const ZW = '\u200B'
+  const text = [
+    `[${ZW}Intro]`,
+    'N.C. 4 | G7 | G7 | Cm 3 G 1',
+    '',
+    `${ZW}Percanta que me amu[G7:4]raste`,
+    `${ZW}[G7:4]en lo mejor de mi [Cm:4]vida,`,
+    `${ZW}de[Bb7:2]jándome [Bb7/Ab:2]el alma he[Eb/G:4]rida`,
+    `${ZW}[^1]es[Ab7:4]pina en el cora[G7:4]zón,`,
+  ].join('\r\n')
+  const lines = parseChordPro(text).lines
+
+  it('the section is called Intro, without the hidden character', () => {
+    const section = lines.find((l) => l.type === 'instrumental')
+    if (!section || section.type !== 'instrumental') throw new Error('no section')
+    expect(section.section.name).toBe('Intro')
+    expect(section.section.chordBars.length).toBeGreaterThan(0)
+  })
+
+  it('the lyric lines come out clean and the levare is read', () => {
+    const lyrics = lines.filter((l) => l.type === 'lyric')
+    expect(lyrics.map((l) => (l.type === 'lyric' ? l.text : ''))).toEqual([
+      'Percanta que me amuraste',
+      'en lo mejor de mi vida,',
+      'dejándome el alma herida',
+      'espina en el corazón,',
+    ])
+    const last = lyrics[lyrics.length - 1]
+    expect(last.type === 'lyric' && last.pickupBeats).toBe(1)
   })
 })
