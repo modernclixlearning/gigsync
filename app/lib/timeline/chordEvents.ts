@@ -4,7 +4,7 @@
  * player highlights.
  */
 
-import { chordBarBeats } from '~/lib/chordpro'
+import { chordBarBeats, isSilentChord } from '~/lib/chordpro'
 import type { SongTimeline, TimelineElement } from '~/types/timeline'
 
 export interface ChordEvent {
@@ -59,7 +59,7 @@ export function chordEvents(timeline: SongTimeline | null): ChordEvent[] {
     let beat = element.startBeat
     beats.forEach((durationBeats, i) => {
       const chord = chords[i]?.trim()
-      if (durationBeats > 0) {
+      if (durationBeats > 0 && !isSilentChord(chord)) {
         if (chord) {
           events.push({ chord, startBeat: beat, durationBeats })
         } else {

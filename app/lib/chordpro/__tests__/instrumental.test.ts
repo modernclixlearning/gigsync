@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chordBarBeats, getSectionType, isValidChord, normalizeTypedChord, parseChordBars, parseInstrumentalSection } from '../instrumental'
+import { NO_CHORD, chordBarBeats, getSectionType, isNoChord, isSilentChord, isValidChord, normalizeTypedChord, parseChordBars, parseInstrumentalSection } from '../instrumental'
 import { parseChordPro } from '../parser'
 import { serializeInstrumentalLine } from '../serializer'
 
@@ -173,5 +173,76 @@ describe('^N: a chord that comes in part-way into its bar', () => {
   it('a levare marker in a lyric line is a different thing and is left alone', () => {
     const song = parseChordPro('[^1]has [A:6]made?')
     expect(song.lines[0].type).toBe('lyric')
+  })
+})
+
+describe('N.C.: a cell with no chord (a bar of the intro with only the melody)', () => {
+  it('reads "N.C. 4" as 4 beats of nothing', () => {
+    expect(parseChordBars('N.C. 4 | Am | G |')?.bars).toEqual([
+      { chord: NO_CHORD, beats: 4 },
+      { chord: 'Am' },
+      { chord: 'G' },
+    ])
+  })
+
+  it('without beats it is a whole bar', () => {
+    const [bar] = parseChordBars('N.C. | Am |')!.bars
+    expect(bar).toEqual({ chord: 'N.C.' })
+    expect(chordBarBeats(bar, 4)).toBe(4)
+    expect(chordBarBeats(bar, 3)).toBe(3)
+  })
+
+  it('takes the other ways to write it, any case, and halves', () => {
+    for (const text of ['N.C. 2', 'N.C 2', 'NC 2', 'n.c. 2', 'nc 2']) {
+      expect(parseChordBars(`${text} | Am 2 |`)?.bars[0]).toEqual({ chord: 'N.C.', beats: 2 })
+    }
+    expect(parseChordBars('N.C. 1.5 | Am |')?.bars[0]).toEqual({ chord: 'N.C.', beats: 1.5 })
+  })
+
+  it('goes with the rest of the cell syntax: a repeat, a label, two cells in one', () => {
+    expect(parseChordBars('N.C. 4 | Am | G x2')?.repeatCount).toBe(2)
+    expect(parseChordBars('N.C. 2 Am 2 | G |')?.bars).toEqual([
+      { chord: 'N.C.', beats: 2 },
+      { chord: 'Am', beats: 2 },
+      { chord: 'G' },
+    ])
+    // Several in a cell still need their beats.
+    expect(parseChordBars('N.C. Am |')).toBeNull()
+  })
+
+  it('is told apart from a chord', () => {
+    expect(isNoChord('N.C.')).toBe(true)
+    expect(isNoChord('Nc')).toBe(true)
+    expect(isNoChord('Am')).toBe(false)
+    expect(isNoChord('N.C.x')).toBe(false)
+    expect(isSilentChord('N.C.')).toBe(true)
+    expect(isSilentChord('C')).toBe(false)
+    expect(isSilentChord(undefined)).toBe(false)
+    expect(isValidChord('N.C.')).toBe(false)
+  })
+
+  it('is one intro: an empty bar and then the chords, in the same section', () => {
+    const song = parseChordPro('[Intro | 5 bars]\nN.C. 4 | Am | G | F | E |\n\n[Am:4]Hola')
+    const [section] = song.lines
+    expect(section.type).toBe('instrumental')
+    if (section.type !== 'instrumental') return
+    expect(section.section.chordBars.map((b) => b.chord)).toEqual(['N.C.', 'Am', 'G', 'F', 'E'])
+  })
+
+  it('is written back and read again the same', () => {
+    const song = parseChordPro('[Intro | 5 bars]\nN.C. 4 | Am | G | F | E |')
+    const line = song.lines[0]
+    if (line.type !== 'instrumental') throw new Error('not instrumental')
+    const rows = serializeInstrumentalLine(line).split('\n').slice(1)
+    // Rows of four bars, as always.
+    expect(rows).toEqual(['N.C. 4 | Am | G | F |', 'E |'])
+    expect(rows.flatMap((row) => parseChordBars(row)?.bars ?? [])).toEqual(line.section.chordBars)
+  })
+
+  it('stays as it is when the song is transposed', () => {
+    const song = parseChordPro('[Intro | 2 bars]\nN.C. 4 | Am |', 2)
+    const line = song.lines[0]
+    if (line.type !== 'instrumental') throw new Error('not instrumental')
+    expect(line.section.chordBars.map((b) => b.chord)).toEqual(['N.C.', 'Bm'])
   })
 })
