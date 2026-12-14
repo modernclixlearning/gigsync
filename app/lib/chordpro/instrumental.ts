@@ -112,6 +112,19 @@ export function isValidChord(text: string): boolean {
   return PATTERNS.chord.test(text.trim())
 }
 
+/** "No chord": a cell of an instrumental part that is not played (a bar of the intro with only the melody). */
+export const NO_CHORD = 'N.C.'
+
+/** N.C., N.C, NC (any case): the written forms of "no chord". */
+export function isNoChord(text: string): boolean {
+  return /^n\.?c\.?$/i.test(text.trim())
+}
+
+/** A chord cell's text that is silence (it is not a chord to play). */
+export function isSilentChord(chord: string | undefined): boolean {
+  return !!chord && isNoChord(chord)
+}
+
 /**
  * Chord typed straight into a cell ("cmaj7", "dmin7", "bb", "f#m7/c#"):
  * the root and a slash bass get their capital letter, the quality is kept
@@ -150,6 +163,7 @@ function parseBeats(token: string): number | null {
  *   "F 3 (It's the)"  → F for 3 beats, with a pickup label
  *   "A 3 D 3"         → A for 3 beats, then D for 3 beats (the same as "A 3 | D 3")
  *   "^2.5 E7"         → E7 coming in 2.5 beats into the bar, until the bar ends
+ *   "N.C. 4"          → no chord for 4 beats (a bar with only the melody)
  *
  * Several chords in one segment must each say their beats, since otherwise
  * there is no telling how the bar is split. Returns null if the segment is not
@@ -183,12 +197,14 @@ function parseChordBarPart(part: string): ChordBar[] | null {
 
   const bars: ChordBar[] = []
   let i = 0
+  const isChordToken = (t: string) => isValidChord(t) || isNoChord(t)
   while (i < tokens.length) {
-    const chord = tokens[i]
-    if (!isValidChord(chord)) return null
+    const token = tokens[i]
+    if (!isChordToken(token)) return null
+    const chord = isNoChord(token) ? NO_CHORD : token
     i++
     let beats: number | undefined
-    if (i < tokens.length && !isValidChord(tokens[i])) {
+    if (i < tokens.length && !isChordToken(tokens[i])) {
       const n = parseBeats(tokens[i])
       // Unexpected token that is neither a chord nor a number: not a chord bar
       if (n === null) return null

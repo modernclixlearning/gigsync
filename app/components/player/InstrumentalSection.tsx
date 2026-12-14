@@ -27,7 +27,7 @@ import {
 import { SortableContext, arrayMove, useSortable } from '@dnd-kit/sortable'
 import { cn } from '~/lib/utils'
 import type { ChordBar, InstrumentalSection as InstrumentalSectionType } from '~/lib/chordpro'
-import { chordBarBeats, normalizeTypedChord, transposeChord } from '~/lib/chordpro'
+import { chordBarBeats, isSilentChord, normalizeTypedChord, transposeChord } from '~/lib/chordpro'
 import { layoutBeatGrid, type BeatGridSegment } from '~/lib/timeline/beatGrid'
 import type { SongTextAlign } from '~/types'
 import { ALIGN_ITEMS, CHORD_LABEL_COLOR } from './chordStyle'
@@ -154,6 +154,7 @@ function SortableChordCell({
         onClick={onChordNameClick}
         className={cn(
           'cursor-pointer rounded px-1 font-mono font-bold text-slate-900 dark:text-white',
+          isSilentChord(bar.chord) && 'opacity-50',
           'hover:bg-indigo-50 hover:ring-2 hover:ring-indigo-300 dark:hover:bg-indigo-900/20 dark:hover:ring-indigo-700',
           compact ? 'text-sm' : 'text-base'
         )}
@@ -650,7 +651,13 @@ export function InstrumentalSection({
                   {seg.isHead ? (
                     <>
                       <span
-                        className={cn('gs-chord font-mono font-bold', CHORD_LABEL_COLOR, compact ? 'text-sm' : 'text-base')}
+                        className={cn(
+                          'gs-chord font-mono font-bold',
+                          CHORD_LABEL_COLOR,
+                          // "No chord" reads as a rest: softer than a chord.
+                          isSilentChord(bar.chord) && 'opacity-50',
+                          compact ? 'text-sm' : 'text-base'
+                        )}
                         style={chordFontStyle}
                       >
                         {bar.chord}

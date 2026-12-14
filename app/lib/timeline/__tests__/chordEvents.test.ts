@@ -99,3 +99,39 @@ describe('chordEvents with words ahead of the chord [^N]', () => {
     expect(timeline.elements[0].durationBeats).toBe(8)
   })
 })
+
+describe('chordEvents with a cell of no chord (N.C.)', () => {
+  const events = (lyrics: string) => chordEvents(createSongTimeline(lyrics, 120, '4/4', options))
+
+  it('an intro that starts with an empty bar: the chords come in at its end', () => {
+    const lyrics = '[Intro | 5 bars]\nN.C. 4 | Am | G | F | E |\n\n[Am:4]Hola [G:4]mundo'
+    const timeline = createSongTimeline(lyrics, 120, '4/4', options)
+    expect(chordEvents(timeline).slice(0, 3)).toEqual([
+      { chord: 'Am', startBeat: 4, durationBeats: 4 },
+      { chord: 'G', startBeat: 8, durationBeats: 4 },
+      { chord: 'F', startBeat: 12, durationBeats: 4 },
+    ])
+    // 5 bars of intro, then the verse.
+    expect(timeline.elements[0].durationBeats).toBe(20)
+    expect(timeline.elements[1].startBeat).toBe(20)
+  })
+
+  it('the empty bar plays nothing and does not hold the chord before it', () => {
+    expect(events('[Intro | 3 bars]\nAm | N.C. | G |')).toEqual([
+      { chord: 'Am', startBeat: 0, durationBeats: 4 },
+      { chord: 'G', startBeat: 8, durationBeats: 4 },
+    ])
+  })
+
+  it('a tie after it does not stretch the chord before the silence', () => {
+    expect(events('[Intro | 2 bars]\nAm | N.C. |\n[:2]Hola [G:2]mundo')).toEqual([
+      { chord: 'Am', startBeat: 0, durationBeats: 4 },
+      { chord: 'G', startBeat: 10, durationBeats: 2 },
+    ])
+  })
+
+  it('is not an anacrusis, even with a short rest: it starts the bar count at the start', () => {
+    const timeline = createSongTimeline('[Intro | 2 bars]\nN.C. | Am |', 120, '4/4', options)
+    expect(chordEvents(timeline)).toEqual([{ chord: 'Am', startBeat: 4, durationBeats: 4 }])
+  })
+})
