@@ -50,7 +50,8 @@ const PATTERNS = {
  * @example "[Solo]" → { name: "Solo", bars: undefined }
  */
 export function parseSectionHeader(line: string): { name: string; bars?: number } | null {
-  const trimmed = line.trim()
+  // Invisible characters (zero-width space…) pasted into the header are not part of its name.
+  const trimmed = line.replace(/\p{Cf}/gu, '').trim()
   
   // Try extended syntax first: [Section | N bars]
   const extendedMatch = trimmed.match(PATTERNS.sectionWithBars)

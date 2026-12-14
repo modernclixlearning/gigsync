@@ -100,7 +100,8 @@ export function parseChordPositions(line: string): {
   const pickupParts: PickupPart[] = []
 
   while ((match = chordRegex.exec(line)) !== null) {
-    const bracketContent = match[1]
+    // An invisible character inside a mark (say, between the ^ and the 1 of a levare) is not part of it.
+    const bracketContent = match[1].replace(/\p{Cf}/gu, '')
 
     // Levare marker: only before any text or chord, and only once.
     const pickup = bracketContent.match(PICKUP_MARKER)
@@ -187,9 +188,30 @@ export function parseChordPositions(line: string): {
 }
 
 /**
+ * Splits a lyric into its lines on every kind of line break: LF, CRLF, a lone CR, and the Unicode
+ * line / paragraph separators and NEL that come with text pasted from web pages or PDFs. Those
+ * last ones look like a line break in the editor, but split on LF alone the two lines stay one,
+ * and a mark that must start a line (`[^1]`) ends up in the middle of it.
+ */
+export function splitLyricLines(text: string): string[] {
+  return text.split(/\r\n|[\r\n\u2028\u2029\u0085]/)
+}
+
+/**
+ * Drops the invisible characters (zero-width space, joiner, bidi marks, BOM…) that come before the
+ * first visible one of a line, keeping its spaces. A lyric pasted from a web page often starts
+ * with one, and then a mark that has to be at the very start of the line (`[^1]` levare, a
+ * `[Section | 4 bars]` header, a `{directive}`) is read as plain text.
+ */
+export function stripLeadingInvisible(line: string): string {
+  return line.replace(/^[\s\p{Cf}]+/u, (run) => run.replace(/\p{Cf}/gu, ''))
+}
+
+/**
  * Parse a single line of ChordPro text
  */
-export function parseLine(line: string, transpose = 0, forceUseFlats?: boolean): AnyParsedLine {
+export function parseLine(rawLine: string, transpose = 0, forceUseFlats?: boolean): AnyParsedLine {
+  const line = stripLeadingInvisible(rawLine)
   const trimmed = line.trim()
   
   // Empty line
@@ -276,7 +298,7 @@ export function parseLine(line: string, transpose = 0, forceUseFlats?: boolean):
  *   transposed chord (optional; defaults to minimal-accidentals per chord)
  */
 export function parseChordPro(text: string, transpose = 0, forceUseFlats?: boolean): ParsedSong {
-  const lines = text.split('\n')
+  const lines = splitLyricLines(text).map(stripLeadingInvisible)
   const directives: ChordProDirectives = {}
   const parsedLines: AnyParsedLine[] = []
   
@@ -352,7 +374,7 @@ export function parseChordPro(text: string, transpose = 0, forceUseFlats?: boole
  * Parse to legacy ChordProSong format for backward compatibility
  */
 export function parseChordProLegacy(text: string): ChordProSong {
-  const lines = text.split('\n')
+  const lines = splitLyricLines(text)
   const result: ChordProSong = {
     title: '',
     artist: '',
