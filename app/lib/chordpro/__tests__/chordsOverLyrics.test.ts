@@ -202,3 +202,37 @@ describe('convertChordsOverLyrics — text copied from a web page', () => {
     expect(convertChordsOverLyrics(spaced).chordPro).toBe(expected)
   })
 })
+
+describe('convertChordsOverLyrics — a repeated turnaround after the chords', () => {
+  const verse = ['                  Cm    [G7 // Cm]2x', "pa'olvidarme de tu amor.", '', '                  Cm', 'Cuando voy a mi cotorro'].join('\n')
+
+  it('keeps the chord with the lyric and writes the turnaround as an instrumental part', () => {
+    const result = convertChordsOverLyrics(verse)
+    expect(result.chordPro).toBe(
+      ["pa'olvidarme de tu[Cm] amor.", '[Instrumental]', 'G7 | Cm | x2', '', 'Cuando voy a mi co[Cm]torro'].join('\n')
+    )
+  })
+
+  it('reads as music: an instrumental part that plays twice, after the verse', () => {
+    const song = parseChordPro(convertChordsOverLyrics(verse).chordPro)
+    const instrumental = song.lines.find((line) => line.type === 'instrumental')
+    expect(instrumental).toBeDefined()
+    if (instrumental?.type !== 'instrumental') return
+    expect(instrumental.section.chordBars.map((bar) => bar.chord)).toEqual(['G7', 'Cm'])
+    expect(instrumental.section.repeatCount).toBe(2)
+  })
+
+  it('understands the other ways to write the repeat and the bars', () => {
+    expect(convertChordsOverLyrics('G7    [Cm | D7]x3').chordPro).toBe('G7 |\n[Instrumental]\nCm | D7 | x3')
+    expect(convertChordsOverLyrics('G7    [Cm // D7]').chordPro).toBe('G7 |\n[Instrumental]\nCm | D7 |')
+  })
+
+  it('turns a line that is only the turnaround into the part', () => {
+    expect(convertChordsOverLyrics('[G7 // Cm]2x').chordPro).toBe('[Instrumental]\nG7 | Cm | x2')
+  })
+
+  it('leaves alone a bracket that is not a repeated turnaround', () => {
+    const result = convertChordsOverLyrics('[Am]\n[Verse]\nG   D\nHello world [Am]')
+    expect(result.chordPro).toBe('[Am]\n[Verse]\n[G]Hell[D]o world [Am]')
+  })
+})

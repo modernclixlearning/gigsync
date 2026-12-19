@@ -18,6 +18,8 @@
  *   past its end).
  * - A chord line with no lyric below it (intro, interlude, two chord lines in
  *   a row, end of text) becomes a chords-only bar line: `G | D | Em |`.
+ * - A turnaround written after the chords, `Cm  [G7 // Cm]2x`, is music: it becomes an
+ *   `[Instrumental]` part (`G7 | Cm | x2`) after the verse — the `Cm` stays with the lyric.
  * - Bar-style lines that are already valid GigSync syntax (`Am | G | C |`),
  *   section headers (`[Verse]`, `[Coro]`) and blank lines are kept as-is.
  *
@@ -39,6 +41,35 @@ export interface ChordsOverLyricsResult {
 interface ChordToken {
   chord: string
   column: number
+}
+
+/** A turnaround repeated after the chords of a line: `[G7 // Cm]2x` → G7, Cm, twice. */
+interface RepeatedTag {
+  chords: string[]
+  repeat: number
+}
+
+const TAG = /\s*\[([^\]]+)\]\s*(?:(\d+)\s*x|x\s*(\d+))?\s*$/i
+
+/**
+ * Splits `Cm    [G7 // Cm]2x` into the chords (`Cm`) and the repeated turnaround. The bracket only
+ * counts as a turnaround when it holds chords separated by `//` or `|` — or says how many times —
+ * so a `[Verse]` or a stray `[Am]` is left alone.
+ */
+function splitTag(line: string): { main: string; tag: RepeatedTag | null } {
+  const match = line.match(TAG)
+  if (!match || match.index === undefined) return { main: line, tag: null }
+  const cells = match[1].split(/\s*(?:\/\/|\|)\s*/).map((cell) => cell.trim()).filter(Boolean)
+  const repeatGiven = match[2] !== undefined || match[3] !== undefined
+  if (cells.length === 0 || !cells.every(isValidChord) || !(repeatGiven || cells.length > 1)) {
+    return { main: line, tag: null }
+  }
+  return { main: line.slice(0, match.index), tag: { chords: cells, repeat: parseInt(match[2] ?? match[3] ?? '1', 10) } }
+}
+
+/** The turnaround as an instrumental part: `[Instrumental]` and its bars, repeated. */
+function tagLines(tag: RepeatedTag): string[] {
+  return ['[Instrumental]', `${tag.chords.join(' | ')} |${tag.repeat > 1 ? ` x${tag.repeat}` : ''}`]
 }
 
 /** Tokens tolerated on a chord line besides chords (bar marks, repeats). */
@@ -68,7 +99,8 @@ function normalizeLine(line: string): string {
  * If `line` is a whitespace-separated chord line ("G   D/F#  Em"), return its
  * chords with their columns; otherwise null.
  */
-export function parseChordLine(line: string): ChordToken[] | null {
+export function parseChordLine(rawLine: string): ChordToken[] | null {
+  const line = splitTag(rawLine).main
   const tokens: ChordToken[] = []
   const re = /\S+/g
   let match: RegExpExecArray | null
@@ -141,9 +173,16 @@ export function convertChordsOverLyrics(input: string): ChordsOverLyricsResult {
       continue
     }
 
-    const chords = parseChordLine(line)
+    const { main, tag } = splitTag(line)
+    const chords = parseChordLine(main)
     if (!chords) {
-      output.push(line)
+      if (tag && !main.trim()) {
+        // Only the turnaround on this line: `[G7 // Cm]2x`.
+        output.push(...tagLines(tag))
+        chordOnlyLines++
+      } else {
+        output.push(line)
+      }
       continue
     }
 
@@ -161,6 +200,10 @@ export function convertChordsOverLyrics(input: string): ChordsOverLyricsResult {
       i++
     } else {
       output.push(toBarLine(chords))
+      chordOnlyLines++
+    }
+    if (tag) {
+      output.push(...tagLines(tag))
       chordOnlyLines++
     }
   }
