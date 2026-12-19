@@ -25,6 +25,7 @@
  */
 
 import { isChordsOnlyLine, isValidChord, parseSectionHeader } from './instrumental'
+import { splitLyricLines } from './parser'
 
 export interface ChordsOverLyricsResult {
   /** Converted ChordPro text (inline `[Chord]` notation). */
@@ -45,10 +46,14 @@ const DECORATION_TOKEN = /^(\||-+|x\d+|\(x\d+\)|\d+x)$/i
 
 const TAB_WIDTH = 4
 
-/** Normalise a raw line: strip CR, NBSP → space, expand tabs, trim end. */
+/**
+ * Normalise a raw line: drop the invisible characters (zero-width space, joiners, bidi marks… —
+ * a cifrado copied from a web page is full of them, and one in front of a chord makes it "not a
+ * chord"), turn any kind of space into a plain one, expand tabs, trim the end.
+ */
 function normalizeLine(line: string): string {
   let out = ''
-  for (const ch of line.replace(/\r/g, '').replace(/ /g, ' ')) {
+  for (const ch of line.replace(/\p{Cf}/gu, '').replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ')) {
     if (ch === '\t') {
       const spaces = TAB_WIDTH - (out.length % TAB_WIDTH)
       out += ' '.repeat(spaces)
@@ -117,7 +122,7 @@ function toBarLine(chords: ChordToken[]): string {
  * Convert a "chords over lyrics" sheet into ChordPro inline notation.
  */
 export function convertChordsOverLyrics(input: string): ChordsOverLyricsResult {
-  const lines = input.split('\n').map(normalizeLine)
+  const lines = splitLyricLines(input).map(normalizeLine)
   const output: string[] = []
   let mergedLines = 0
   let chordOnlyLines = 0
