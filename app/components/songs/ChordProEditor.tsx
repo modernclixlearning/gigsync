@@ -10,9 +10,11 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { linter, lintGutter, type Diagnostic } from '@codemirror/lint'
 import { highlightLine, type HighlightKind } from '~/lib/chordpro/highlight'
 import { lintChordPro } from '~/lib/chordpro/lint'
+import { collectUsedChords, suggestAt } from '~/lib/chordpro/suggest'
 import { convertChordsOverLyrics } from '~/lib/chordpro/chordsOverLyrics'
 import { cn } from '~/lib/utils'
 
@@ -24,6 +26,8 @@ export interface ChordProEditorProps {
   readOnly?: boolean
   /** Beats in a bar of the song: how the quick fix splits a bar between several chords. */
   beatsPerBar?: number
+  /** The song's key (`Cm`): the chords that belong to it are suggested while typing. */
+  songKey?: string
   placeholder?: string
   ariaLabel?: string
   /** Sizing/shape of the box (height classes go here). */
@@ -113,6 +117,7 @@ export function ChordProEditor({
   onChange,
   readOnly = false,
   beatsPerBar = 4,
+  songKey,
   placeholder,
   ariaLabel,
   className,
@@ -123,6 +128,8 @@ export function ChordProEditor({
   onChangeRef.current = onChange
   const beatsRef = useRef(beatsPerBar)
   beatsRef.current = beatsPerBar
+  const keyRef = useRef(songKey)
+  keyRef.current = songKey
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
   const editableRef = useRef(new Compartment())
@@ -131,6 +138,32 @@ export function ChordProEditor({
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
+
+    // What the line is asking for under the cursor: a chord, how long it lasts, a section…
+    const suggestSource = (context: CompletionContext): CompletionResult | null => {
+      if (readOnlyRef.current) return null
+      const line = context.state.doc.lineAt(context.pos)
+      const result = suggestAt(line.text, context.pos - line.from, {
+        key: keyRef.current,
+        beatsPerBar: beatsRef.current,
+        usedChords: collectUsedChords(context.state.doc.toString()),
+      })
+      if (!result) return null
+      return {
+        from: line.from + result.from,
+        to: line.from + result.to,
+        filter: false,
+        options: result.options.map(
+          (option): Completion => ({
+            label: option.label,
+            apply: option.insert,
+            detail: option.detail,
+            type: option.kind,
+            boost: option.boost,
+          })
+        ),
+      }
+    }
 
     const lintSource = (view: EditorView): Diagnostic[] =>
       lintChordPro(view.state.doc.toString(), { beatsPerBar: beatsRef.current }).map((found) => ({
@@ -164,6 +197,7 @@ export function ChordProEditor({
           keymap.of([...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
           chordProColours,
+          autocompletion({ override: [suggestSource], icons: false, closeOnBlur: true }),
           linter(lintSource, {
             delay: 400,
             needsRefresh: (update) => update.transactions.some((tr) => tr.effects.some((effect) => effect.is(Relint))),
