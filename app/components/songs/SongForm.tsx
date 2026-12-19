@@ -292,12 +292,13 @@ export function SongForm({
             onChange={(lyrics) => handleChange('lyrics', lyrics)}
             readOnly={lyricsLock?.locked}
             beatsPerBar={parseTimeSignature(data.timeSignature ?? '4/4').beats}
+            songKey={data.key}
             placeholder="Enter lyrics with chords in brackets, e.g., [Am]Hello [G]World"
             className={lyricsHeightClass}
           />
         </Suspense>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Use [Chord] notation for chords, e.g., [Am]Lyrics here[G]more lyrics. Lo que GigSync no entienda se subraya, con su corrección. Si pegás un cifrado con los acordes arriba de la letra, se convierte solo.
+          Use [Chord] notation for chords, e.g., [Am]Lyrics here[G]more lyrics. Lo que GigSync no entienda se subraya, con su corrección. Si pegás un cifrado con los acordes arriba de la letra, se convierte solo. Al escribir `[` se sugieren los acordes de la canción y de su tonalidad.
         </p>
       </div>
 

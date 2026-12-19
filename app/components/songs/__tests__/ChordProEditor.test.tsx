@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
+import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from '@codemirror/autocomplete'
 import { ChordProEditor } from '../ChordProEditor'
 
 // jsdom has no layout: CodeMirror measures text through these.
@@ -130,6 +131,47 @@ describe('ChordProEditor', () => {
       paste(container, sheet)
       expect(viewOf(container).state.doc.toString()).toBe("")
       expect(screen.queryByRole("status")).toBeNull()
+    })
+  })
+
+  describe("suggestions", () => {
+    /** Types `text` at the end of the document and opens the list, as if it were asked for. */
+    const typeAndAsk = async (container: HTMLElement, text: string) => {
+      const view = viewOf(container)
+      view.dispatch({ changes: { from: view.state.doc.length, insert: text }, selection: { anchor: view.state.doc.length + text.length } })
+      startCompletion(view)
+      await waitFor(() => expect(completionStatus(view.state)).toBe("active"))
+      return view
+    }
+
+    it("offers the chords of the key when a bracket opens, and applies one with its closing bracket", async () => {
+      const { container } = render(<ChordProEditor value="Hello " songKey="Cm" onChange={vi.fn()} />)
+      const view = await typeAndAsk(container, "[F")
+      expect(currentCompletions(view.state).map((option) => option.label)).toContain("Fm")
+      // The list ignores an accept in the first moments after it opens.
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(acceptCompletion(view)).toBe(true)
+      expect(view.state.doc.toString()).toBe("Hello [Fm]")
+    })
+
+    it("offers the chords already written in the song first", async () => {
+      const { container } = render(<ChordProEditor value={"[Am]one\ntwo "} songKey="Cm" onChange={vi.fn()} />)
+      const view = await typeAndAsk(container, "[")
+      expect(currentCompletions(view.state)[0].label).toBe("Am")
+    })
+
+    it("offers the beats after the colon", async () => {
+      const { container } = render(<ChordProEditor value="[Am" beatsPerBar={3} onChange={vi.fn()} />)
+      const view = await typeAndAsk(container, ":")
+      expect(currentCompletions(view.state).map((option) => option.label)).toEqual(["1", "2", "3", "0.5", "1.5"])
+    })
+
+    it("offers nothing while read-only", async () => {
+      const { container } = render(<ChordProEditor value="Hello [" songKey="Cm" readOnly onChange={vi.fn()} />)
+      const view = viewOf(container)
+      view.dispatch({ selection: { anchor: view.state.doc.length } })
+      startCompletion(view)
+      await waitFor(() => expect(completionStatus(view.state)).toBeNull())
     })
   })
 })
