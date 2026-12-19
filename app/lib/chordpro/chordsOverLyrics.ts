@@ -20,6 +20,9 @@
  *   a row, end of text) becomes a chords-only bar line: `G | D | Em |`.
  * - A turnaround written after the chords, `Cm  [G7 // Cm]2x`, is music: it becomes an
  *   `[Instrumental]` part (`G7 | Cm | x2`) after the verse — the `Cm` stays with the lyric.
+ * - The header lines of a cifrado are music or data, not lyrics: `Tono: Cm` becomes `{key: Cm}`,
+ *   `Capo: 2` becomes `{capo: 2}` and `Intro: G7 Cm` (also Solo, Outro, Final, Interludio,
+ *   Instrumental) becomes `[Intro | 2 bars]` with its bars `G7 | Cm |`.
  * - Bar-style lines that are already valid GigSync syntax (`Am | G | C |`),
  *   section headers (`[Verse]`, `[Coro]`) and blank lines are kept as-is.
  *
@@ -70,6 +73,43 @@ function splitTag(line: string): { main: string; tag: RepeatedTag | null } {
 /** The turnaround as an instrumental part: `[Instrumental]` and its bars, repeated. */
 function tagLines(tag: RepeatedTag): string[] {
   return ['[Instrumental]', `${tag.chords.join(' | ')} |${tag.repeat > 1 ? ` x${tag.repeat}` : ''}`]
+}
+
+/** What a header line of a cifrado is: a directive, or an instrumental part with its chords. */
+const KEY_HEADER = /^(?:tono|tonalidad|tom|key)\s*[:\-]\s*(\S+)\s*$/i
+const CAPO_HEADER = /^(?:capo|cejilla|capotraste|traste)\s*[:\-]?\s*(?:en\s+(?:el\s+)?)?(\d{1,2})\s*$/i
+const PART_HEADER = /^(intro(?:ducci[oó]n)?|solo|outro|final|interludio|interlude|instrumental)\s*[:\-]\s*(.+)$/i
+
+const PART_NAMES: Record<string, string> = {
+  intro: 'Intro',
+  introduccion: 'Intro',
+  solo: 'Solo',
+  outro: 'Outro',
+  final: 'Outro',
+  interludio: 'Interlude',
+  interlude: 'Interlude',
+  instrumental: 'Instrumental',
+}
+
+/** `Tono: Cm`, `Capo: 2` or `Intro: G7 Cm` as the lines they are in GigSync, or null for any other line. */
+function convertHeaderLine(trimmed: string): string[] | null {
+  const key = trimmed.match(KEY_HEADER)
+  if (key && isValidChord(key[1])) return [`{key: ${key[1]}}`]
+
+  const capo = trimmed.match(CAPO_HEADER)
+  if (capo) return [`{capo: ${capo[1]}}`]
+
+  const part = trimmed.match(PART_HEADER)
+  if (part) {
+    const repeat = part[2].match(/(?:^|\s)(?:x\s*(\d+)|(\d+)\s*x)\s*$/i)
+    const chordsText = repeat ? part[2].slice(0, repeat.index) : part[2]
+    const chords = parseChordLine(chordsText)
+    if (!chords) return null
+    const name = PART_NAMES[part[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')] ?? 'Instrumental'
+    const times = repeat ? parseInt(repeat[1] ?? repeat[2], 10) : 1
+    return [`[${name} | ${chords.length} bars]`, `${toBarLine(chords)}${times > 1 ? ` x${times}` : ''}`]
+  }
+  return null
 }
 
 /** Tokens tolerated on a chord line besides chords (bar marks, repeats). */
@@ -170,6 +210,13 @@ export function convertChordsOverLyrics(input: string): ChordsOverLyricsResult {
 
     if (isSectionHeader(trimmed) || isBarLine(trimmed)) {
       output.push(trimmed)
+      continue
+    }
+
+    const header = convertHeaderLine(trimmed)
+    if (header) {
+      output.push(...header)
+      if (header.length > 1) chordOnlyLines++
       continue
     }
 

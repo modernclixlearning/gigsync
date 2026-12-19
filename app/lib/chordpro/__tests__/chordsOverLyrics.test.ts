@@ -5,6 +5,7 @@ import {
   mergeChordsIntoLyric,
 } from '../chordsOverLyrics'
 import { parseChordPro } from '../parser'
+import { lintChordPro } from '../lint'
 import type { LyricParsedLine } from '../types'
 
 describe('parseChordLine', () => {
@@ -234,5 +235,45 @@ describe('convertChordsOverLyrics — a repeated turnaround after the chords', (
   it('leaves alone a bracket that is not a repeated turnaround', () => {
     const result = convertChordsOverLyrics('[Am]\n[Verse]\nG   D\nHello world [Am]')
     expect(result.chordPro).toBe('[Am]\n[Verse]\n[G]Hell[D]o world [Am]')
+  })
+})
+
+describe('convertChordsOverLyrics — the header lines of a cifrado', () => {
+  it('turns the key and the capo into directives', () => {
+    expect(convertChordsOverLyrics('Tono:  Cm\nCapo: 2\nTonalidad - F#m\nTraste en 3').chordPro).toBe(
+      '{key: Cm}\n{capo: 2}\n{key: F#m}\n{capo: 3}'
+    )
+  })
+
+  it('leaves alone a key that is not a chord, and a lyric that starts like a header', () => {
+    expect(convertChordsOverLyrics('Tono: variable').chordPro).toBe('Tono: variable')
+    expect(convertChordsOverLyrics('Final feliz de la historia').chordPro).toBe('Final feliz de la historia')
+    expect(convertChordsOverLyrics('Intro: la letra empieza acá').chordPro).toBe('Intro: la letra empieza acá')
+  })
+
+  it('turns an intro into an instrumental part with a bar for each chord', () => {
+    expect(convertChordsOverLyrics('Intro: G7 Cm').chordPro).toBe('[Intro | 2 bars]\nG7 | Cm |')
+    expect(convertChordsOverLyrics('Introducción: Am G C F').chordPro).toBe('[Intro | 4 bars]\nAm | G | C | F |')
+    expect(convertChordsOverLyrics('Solo - Em D').chordPro).toBe('[Solo | 2 bars]\nEm | D |')
+    expect(convertChordsOverLyrics('Final: Cm G7 Cm').chordPro).toBe('[Outro | 3 bars]\nCm | G7 | Cm |')
+  })
+
+  it('keeps how many times it is played', () => {
+    expect(convertChordsOverLyrics('Intro: G7 Cm x2').chordPro).toBe('[Intro | 2 bars]\nG7 | Cm | x2')
+    expect(convertChordsOverLyrics('Interludio: G7 Cm 3x').chordPro).toBe('[Interlude | 2 bars]\nG7 | Cm | x3')
+  })
+
+  it('is read as the song it is: a key, an intro of two bars, then the verse', () => {
+    const converted = convertChordsOverLyrics(['Tono:  Cm', '', 'Intro: G7 Cm', '', '                   G7', 'Percanta que me amuraste'].join('\n'))
+    expect(converted.chordPro).toBe('{key: Cm}\n\n[Intro | 2 bars]\nG7 | Cm |\n\nPercanta que me amu[G7]raste')
+    const song = parseChordPro(converted.chordPro)
+    expect(song.directives.key).toBe('Cm')
+    const intro = song.lines.find((line) => line.type === 'instrumental')
+    expect(intro?.type === 'instrumental' && intro.section.chordBars.map((bar) => bar.chord)).toEqual(['G7', 'Cm'])
+    expect(lintChordPro(converted.chordPro, { beatsPerBar: 4 })).toEqual([])
+  })
+
+  it('does not make a lone header count as a converted sheet', () => {
+    expect(convertChordsOverLyrics('Tono: Cm\nIntro: G7 Cm').mergedLines).toBe(0)
   })
 })
