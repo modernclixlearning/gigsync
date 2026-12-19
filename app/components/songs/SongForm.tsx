@@ -298,7 +298,7 @@ export function SongForm({
           />
         </Suspense>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Use [Chord] notation for chords, e.g., [Am]Lyrics here[G]more lyrics. Lo que GigSync no entienda se subraya, con su corrección. Si pegás un cifrado con los acordes arriba de la letra, se convierte solo. Al escribir `[` se sugieren los acordes de la canción y de su tonalidad.
+          Use [Chord] notation for chords, e.g., [Am]Lyrics here[G]more lyrics. Lo que GigSync no entienda se subraya, con su corrección. Si pegás un cifrado con los acordes arriba de la letra, se convierte solo. Al escribir `[` se sugieren los acordes de la canción y de su tonalidad; los botones de arriba insertan estrofas, estribillos, partes instrumentales, levares y silencios.
         </p>
       </div>
 
