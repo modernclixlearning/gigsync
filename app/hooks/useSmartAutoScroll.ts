@@ -125,6 +125,21 @@ export function findPickupElement(elements: TimelineElement[], beat: number): st
 }
 
 /**
+ * The line the autoscroll has to be on at `beat` because its levare is about to be sung (or is
+ * being sung): the one whose levare overlaps the beat that starts now. The beat callback only
+ * fires on whole beats, so a levare that starts in the middle of one (a half-beat levare, 3.5 beats
+ * before a line…) is caught on the beat before it — a little early, never late. Null when no levare
+ * is coming up.
+ */
+export function findScrollPickupElement(elements: TimelineElement[], beat: number): string | null {
+  for (const el of elements) {
+    const pickupBeats = el.content.type === 'lyric' ? el.content.pickupBeats : undefined
+    if (pickupBeats && beat < el.startBeat && el.startBeat - pickupBeats < beat + 1) return el.id
+  }
+  return null
+}
+
+/**
  * A levare that does not fit before the line: its `pickupBeats` reach back past
  * the start of the song (the first line has no previous line to be sung over).
  * `beats` is how long before the line's first chord the song has to give it.
@@ -321,7 +336,10 @@ export function useSmartAutoScroll({
     // Measure the active line now, in the container's own scroll coordinates:
     // positions measured once at load go stale when the font size, the
     // lines-per-block grouping or the side panel change the layout.
-    const lineEl = container.querySelector<HTMLElement>(`[data-element-id="${element.id}"]`)
+    // The words of a levare are read before their line plays: the scroll goes to that line as soon
+    // as its levare is about to be sung, not when its first chord comes in.
+    const scrollElementId = findScrollPickupElement(tl.timeline.elements, beat) ?? element.id
+    const lineEl = container.querySelector<HTMLElement>(`[data-element-id="${scrollElementId}"]`)
     if (lineEl) {
       const lineTop =
         lineEl.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
