@@ -117,6 +117,13 @@ export interface LyricParsedLine extends ParsedLine {
    * two or more marks.
    */
   pickupParts?: PickupPart[]
+  /**
+   * `pickupBeats` was not written in the text: it was worked out because the first chord of the
+   * line comes in mid-verse after a line with chords (see `inferLevares`). It is not saved back.
+   */
+  pickupAuto?: boolean
+  /** `[^0]` at the start of the line: the words before its first chord are not a levare, on purpose. */
+  pickupOff?: boolean
 }
 
 /** One part of a levare: its words start at `position` in the line and are sung for `beats`. */

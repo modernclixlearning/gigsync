@@ -633,7 +633,13 @@ function ChordOverlayLine({
               onLineChange({ ...lyricLine, text: newText, chords: newChords } as LyricParsedLine)
             }
             onPickupBeatsChange={(pickupBeats) =>
-              onLineChange({ ...lyricLine, pickupBeats } as LyricParsedLine)
+              // "—" is a levare turned off on purpose (`[^0]`); a number written by hand replaces a guessed one.
+              onLineChange({
+                ...lyricLine,
+                pickupBeats,
+                pickupAuto: undefined,
+                pickupOff: pickupBeats === undefined ? true : undefined,
+              } as LyricParsedLine)
             }
             gridResolution={gridResolution}
             beatsPerBar={parseTimeSignature(timeSignature).beats}
