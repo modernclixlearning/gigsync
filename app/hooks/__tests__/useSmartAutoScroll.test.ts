@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
-import { chordCellBeats, chordIndexAt, findLeadInPickup, findPickupElement, scrollTargetForLine, useSmartAutoScroll } from '../useSmartAutoScroll'
+import { chordCellBeats, chordIndexAt, findLeadInPickup, findPickupElement, findScrollPickupElement, scrollTargetForLine, useSmartAutoScroll } from '../useSmartAutoScroll'
 import { parseChordPro } from '~/lib/chordpro/parser'
 import mockTone from '@tests/mocks/tone'
 
@@ -1067,6 +1067,87 @@ describe('findPickupElement', () => {
 
   it('lines without a levare never match', () => {
     expect(findPickupElement([el('element-0', 0), el('element-1', 8)], 7.5)).toBeNull()
+  })
+})
+
+describe('findScrollPickupElement', () => {
+  const el = (id: string, startBeat: number, pickupBeats?: number) =>
+    ({
+      id,
+      type: 'lyric',
+      startBeat,
+      endBeat: startBeat + 8,
+      durationBeats: 8,
+      bars: 2,
+      content: { type: 'lyric', raw: '', text: 'que vos eras mi ale', chords: [], ...(pickupBeats ? { pickupBeats } : {}) },
+    }) as never
+
+  // The levare of the second line is sung from beat 4.5 to beat 8.
+  const elements = [el('element-0', 0), el('element-1', 8, 3.5)]
+
+  it('catches the levare on the whole beat before it starts, and keeps it until the line plays', () => {
+    expect(findScrollPickupElement(elements, 3)).toBeNull()
+    expect(findScrollPickupElement(elements, 4)).toBe('element-1')
+    expect(findScrollPickupElement(elements, 7)).toBe('element-1')
+  })
+
+  it('is over when the line plays', () => {
+    expect(findScrollPickupElement(elements, 8)).toBeNull()
+  })
+
+  it('catches a levare shorter than a beat on the beat it falls in', () => {
+    expect(findScrollPickupElement([el('a', 0), el('b', 8, 0.5)], 7)).toBe('b')
+    expect(findScrollPickupElement([el('a', 0), el('b', 8, 0.5)], 6)).toBeNull()
+  })
+
+  it('lines without a levare never match', () => {
+    expect(findScrollPickupElement([el('a', 0), el('b', 8)], 7)).toBeNull()
+  })
+})
+
+describe('the autoscroll goes to the line whose levare is coming', () => {
+  const lyricElement = (id: string, startBeat: number, pickupBeats?: number) =>
+    ({
+      id,
+      type: 'lyric',
+      startBeat,
+      endBeat: startBeat + 8,
+      durationBeats: 8,
+      bars: 2,
+      content: { type: 'lyric', raw: '', text: 'x', chords: [], ...(pickupBeats ? { pickupBeats } : {}) },
+    }) as never
+
+  it('asks for the next line on the beat its levare starts, though the previous one is still playing', () => {
+    const first = lyricElement('element-0', 0)
+    const second = lyricElement('element-1', 8, 3.5)
+    let onBeat: ((beat: number) => void) | undefined
+    vi.mocked(useSongTimeline).mockReturnValue({
+      timeline: { elements: [first, second], totalBeats: 16, totalBars: 4, totalDurationSeconds: 8, beatsPerBar: 4, bpm: 120 },
+      isReady: true,
+      error: null,
+      // Beat 4 is still inside the first line.
+      getElementAtBeat: () => first,
+      getScrollPositionForBeat: () => 0,
+      updateElementPosition: vi.fn(),
+    } as any)
+    const sync = { currentBeat: 4, preciseBeat: 4, currentBar: 1, currentBeatInBar: 0, play: vi.fn(), pause: vi.fn(), reset: vi.fn(), seekToBeat: vi.fn() }
+    vi.mocked(useBPMSync).mockImplementation((options) => {
+      onBeat = options.onBeatChange
+      return sync as any
+    })
+    const querySelector = vi.fn(() => null)
+    const containerRef = { current: { scrollTop: 0, clientHeight: 600, getBoundingClientRect: () => ({ top: 0 }), querySelector } } as any
+    const { result, rerender } = renderHook(() =>
+      useSmartAutoScroll({ lyrics: 'x', bpm: 120, timeSignature: '4/4', isPlaying: true, isEnabled: true, containerRef })
+    )
+
+    act(() => onBeat!(3))
+    expect(querySelector).toHaveBeenLastCalledWith('[data-element-id="element-0"]')
+    act(() => onBeat!(4))
+    expect(querySelector).toHaveBeenLastCalledWith('[data-element-id="element-1"]')
+    // What is playing, for the highlight, is still the first line.
+    rerender()
+    expect(result.current.currentElementId).toBe('element-0')
   })
 })
 
