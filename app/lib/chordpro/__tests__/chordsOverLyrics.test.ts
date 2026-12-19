@@ -177,3 +177,28 @@ describe('convertChordsOverLyrics', () => {
     ])
   })
 })
+
+describe('convertChordsOverLyrics — text copied from a web page', () => {
+  const sheet = ['[Verse]', '                   G7', 'que vos eras mi alegría', '                 Cm', 'y mi sueño abrasador,']
+  const expected = '[Verse]\nque vos eras mi ale[G7]gría\ny mi sueño abrasa[Cm]dor,'
+
+  it('reads the sheet whatever the line breaks are', () => {
+    for (const lineBreak of ['\n', '\r\n', '\r', '\u2028', '\u2029', '\u0085']) {
+      const result = convertChordsOverLyrics(sheet.join(lineBreak))
+      expect(result.mergedLines).toBe(2)
+      expect(result.chordPro).toBe(expected)
+    }
+  })
+
+  it('ignores zero-width and other invisible characters, in front of a chord or inside the lyric', () => {
+    const dirty = ['[\u200BVerse]', '\u200B                   G7', 'que vos eras\u200B mi alegría', '                 C\u200Bm', 'y mi sueño abrasador,']
+    const result = convertChordsOverLyrics(dirty.join('\n'))
+    expect(result.mergedLines).toBe(2)
+    expect(result.chordPro).toBe(expected)
+  })
+
+  it('takes non-breaking and other wide spaces for plain ones, so the columns still line up', () => {
+    const spaced = sheet.map((line) => line.replace(/ /g, '\u00A0')).join('\n')
+    expect(convertChordsOverLyrics(spaced).chordPro).toBe(expected)
+  })
+})
