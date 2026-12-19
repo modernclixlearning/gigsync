@@ -86,4 +86,50 @@ describe('ChordProEditor', () => {
     expect(container.querySelector('.cm-lintRange')).toBeNull()
     fireEvent.focus(container)
   })
+
+  describe("pasting a chord sheet", () => {
+    const sheet = ["[Verse]", "                   G7", "que vos eras mi alegría", "                 Cm", "y mi sueño abrasador,"].join("\n")
+    const converted = "[Verse]\nque vos eras mi ale[G7]gría\ny mi sueño abrasa[Cm]dor,"
+    const paste = (container: HTMLElement, text: string) =>
+      fireEvent.paste(container.querySelector(".cm-content") as HTMLElement, { clipboardData: { getData: () => text } })
+
+    it("converts chords-over-lyrics on the spot, and says so", () => {
+      const onChange = vi.fn()
+      const { container } = render(<ChordProEditor value="" onChange={onChange} />)
+      paste(container, sheet)
+      expect(viewOf(container).state.doc.toString()).toBe(converted)
+      expect(onChange).toHaveBeenLastCalledWith(converted)
+      expect(screen.getByRole("status")).toHaveTextContent("lo convertí (2 líneas)")
+    })
+
+    it("puts the text back as it was with \"Dejar como estaba\"", () => {
+      const onChange = vi.fn()
+      const { container } = render(<ChordProEditor value="" onChange={onChange} />)
+      paste(container, sheet)
+      fireEvent.click(screen.getByRole("button", { name: "Dejar como estaba" }))
+      expect(viewOf(container).state.doc.toString()).toBe(sheet)
+      expect(onChange).toHaveBeenLastCalledWith(sheet)
+      expect(screen.queryByRole("status")).toBeNull()
+    })
+
+    it("drops the notice once something else is typed", async () => {
+      const { container } = render(<ChordProEditor value="" onChange={vi.fn()} />)
+      paste(container, sheet)
+      viewOf(container).dispatch({ changes: { from: 0, insert: "x" } })
+      await waitFor(() => expect(screen.queryByRole("status")).toBeNull())
+    })
+
+    it("leaves a paste that is not a chord sheet to the editor", () => {
+      const { container } = render(<ChordProEditor value="" onChange={vi.fn()} />)
+      paste(container, "[Am]already inline\nplain words")
+      expect(screen.queryByRole("status")).toBeNull()
+    })
+
+    it("does not convert while read-only", () => {
+      const { container } = render(<ChordProEditor value="" onChange={vi.fn()} readOnly />)
+      paste(container, sheet)
+      expect(viewOf(container).state.doc.toString()).toBe("")
+      expect(screen.queryByRole("status")).toBeNull()
+    })
+  })
 })
