@@ -75,7 +75,10 @@ export function serializeLyricLine(line: LyricParsedLine): string {
   const hasPrefix = text.slice(0, firstChordPos).trim() !== ''
   let result = ''
   let lastPos = 0
-  if (line.pickupBeats && hasPrefix) {
+  if (line.pickupOff && hasPrefix && !line.pickupBeats) {
+    // Said to be no levare: kept, or it would be guessed again.
+    result += '[^0]'
+  } else if (line.pickupBeats && hasPrefix && !line.pickupAuto) {
     // One mark per part of the levare, where it was typed; otherwise one mark for all of it.
     const parts = line.pickupParts && line.pickupParts.length > 1 ? line.pickupParts : [{ position: 0, beats: line.pickupBeats }]
     for (const part of parts) {

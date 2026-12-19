@@ -20,6 +20,7 @@ import type {
 } from './types'
 
 import { transposeChord } from './transpose'
+import { inferLevares } from './pickup'
 import {
   parseSectionHeader, 
   getSectionType, 
@@ -93,6 +94,7 @@ export function parseChordPositions(line: string): {
   chords: ChordPosition[]
   pickupBeats?: number
   pickupParts?: PickupPart[]
+  pickupOff?: boolean
 } {
   const chordRegex = /\[([^\]]+)\]/g
   const chords: ChordPosition[] = []
@@ -100,6 +102,7 @@ export function parseChordPositions(line: string): {
   let lastIndex = 0
   let match
   let pickupBeats: number | undefined
+  let pickupOff = false
   const pickupParts: PickupPart[] = []
 
   while ((match = chordRegex.exec(line)) !== null) {
@@ -113,6 +116,8 @@ export function parseChordPositions(line: string): {
       if (value > 0) {
         pickupBeats = value
         pickupParts.push({ position: cleanText.length, beats: value })
+      } else {
+        pickupOff = true
       }
       lastIndex = match.index + match[0].length
       continue
@@ -186,7 +191,8 @@ export function parseChordPositions(line: string): {
 
   cleanText += line.slice(lastIndex)
 
-  if (pickupBeats === undefined) return { text: cleanText, chords }
+  const off = pickupOff ? { pickupOff } : {}
+  if (pickupBeats === undefined) return { text: cleanText, chords, ...off }
   return pickupParts.length > 1 ? { text: cleanText, chords, pickupBeats, pickupParts } : { text: cleanText, chords, pickupBeats }
 }
 
@@ -271,7 +277,7 @@ export function parseLine(rawLine: string, transpose = 0, forceUseFlats?: boolea
   }
 
   // Regular lyric line with optional chords
-  const { text, chords, pickupBeats, pickupParts } = parseChordPositions(line)
+  const { text, chords, pickupBeats, pickupParts, pickupOff } = parseChordPositions(line)
 
   // Apply transpose
   const transposedChords = chords.map(c => ({
@@ -285,7 +291,8 @@ export function parseLine(rawLine: string, transpose = 0, forceUseFlats?: boolea
     text: text || ' ', // Space for chord-only lines
     chords: transposedChords,
     ...(pickupBeats !== undefined && chords.length > 0 ? { pickupBeats } : {}),
-    ...(pickupParts && chords.length > 0 ? { pickupParts } : {})
+    ...(pickupParts && chords.length > 0 ? { pickupParts } : {}),
+    ...(pickupOff && chords.length > 0 ? { pickupOff } : {})
   } as LyricParsedLine
 }
 
@@ -370,6 +377,7 @@ export function parseChordPro(text: string, transpose = 0, forceUseFlats?: boole
     i++
   }
   
+  inferLevares(parsedLines)
   return { directives, lines: parsedLines }
 }
 
