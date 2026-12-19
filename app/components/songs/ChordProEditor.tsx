@@ -15,6 +15,7 @@ import { linter, lintGutter, type Diagnostic } from '@codemirror/lint'
 import { highlightLine, type HighlightKind } from '~/lib/chordpro/highlight'
 import { lintChordPro } from '~/lib/chordpro/lint'
 import { collectUsedChords, suggestAt } from '~/lib/chordpro/suggest'
+import { BLOCK_BUTTONS, blockInsertion, type BlockId } from '~/lib/chordpro/blocks'
 import { convertChordsOverLyrics } from '~/lib/chordpro/chordsOverLyrics'
 import { cn } from '~/lib/utils'
 
@@ -278,6 +279,25 @@ export function ChordProEditor({
     viewRef.current?.dispatch({ effects: Relint.of(null) })
   }, [beatsPerBar])
 
+  /** Inserts what a toolbar button stands for, where the cursor is. */
+  const insertBlock = (block: BlockId) => {
+    const view = viewRef.current
+    if (!view || readOnly) return
+    const found = blockInsertion(block, view.state.doc.toString(), view.state.selection.main.head, {
+      key: songKey,
+      beatsPerBar,
+    })
+    if (found) {
+      view.dispatch({
+        changes: { from: found.from, to: found.to, insert: found.insert },
+        selection: { anchor: found.cursor },
+        scrollIntoView: true,
+        userEvent: 'input',
+      })
+    }
+    view.focus()
+  }
+
   /** Puts back what was on the clipboard, as it came. */
   const undoConversion = () => {
     const view = viewRef.current
@@ -296,6 +316,23 @@ export function ChordProEditor({
 
   return (
     <>
+      {!readOnly && (
+        <div role="toolbar" aria-label="Insertar bloques" className="mb-1 flex flex-wrap gap-1">
+          {BLOCK_BUTTONS.map((block) => (
+            <button
+              key={block.id}
+              type="button"
+              title={block.title}
+              // Keep the cursor where it is: the click must not take the focus from the text.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => insertBlock(block.id)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#1a1f36] dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {block.label}
+            </button>
+          ))}
+        </div>
+      )}
       {pasteNotice && (
         <div
           role="status"

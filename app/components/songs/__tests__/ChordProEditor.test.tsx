@@ -174,4 +174,29 @@ describe('ChordProEditor', () => {
       await waitFor(() => expect(completionStatus(view.state)).toBeNull())
     })
   })
+
+  describe("block toolbar", () => {
+    it("inserts a part at the cursor and reports it", () => {
+      const onChange = vi.fn()
+      const { container } = render(<ChordProEditor value="Hola mundo" songKey="Cm" onChange={onChange} />)
+      fireEvent.click(screen.getByRole("button", { name: "Instrumental" }))
+      const expected = "Hola mundo\n\n[Instrumental | 4 bars]\nCm | Fm | G7 | Cm |\n"
+      expect(viewOf(container).state.doc.toString()).toBe(expected)
+      expect(onChange).toHaveBeenLastCalledWith(expected)
+      expect(viewOf(container).state.selection.main.head).toBe(expected.length - 1)
+    })
+
+    it("puts a levare at the start of the line and a silence at the cursor", () => {
+      const { container } = render(<ChordProEditor value="Hola mundo" onChange={vi.fn()} />)
+      viewOf(container).dispatch({ selection: { anchor: 4 } })
+      fireEvent.click(screen.getByRole("button", { name: "Silencio" }))
+      fireEvent.click(screen.getByRole("button", { name: "Levare" }))
+      expect(viewOf(container).state.doc.toString()).toBe("[^1]Hola[N.C.:2] mundo")
+    })
+
+    it("has no toolbar while read-only", () => {
+      render(<ChordProEditor value="" onChange={vi.fn()} readOnly />)
+      expect(screen.queryByRole("toolbar")).toBeNull()
+    })
+  })
 })
