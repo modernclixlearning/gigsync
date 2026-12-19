@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Annotation, Compartment, EditorState, RangeSetBuilder, StateEffect } from '@codemirror/state'
 import {
   Decoration,
@@ -13,6 +13,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { linter, lintGutter, type Diagnostic } from '@codemirror/lint'
 import { highlightLine, type HighlightKind } from '~/lib/chordpro/highlight'
 import { lintChordPro } from '~/lib/chordpro/lint'
+import { convertChordsOverLyrics } from '~/lib/chordpro/chordsOverLyrics'
 import { cn } from '~/lib/utils'
 
 export interface ChordProEditorProps {
@@ -27,6 +28,17 @@ export interface ChordProEditorProps {
   ariaLabel?: string
   /** Sizing/shape of the box (height classes go here). */
   className?: string
+}
+
+/** A chord sheet that was converted as it was pasted, and what it takes to put it back. */
+interface PasteNotice {
+  /** Lines that had their chords on the line above. */
+  lines: number
+  /** What was on the clipboard. */
+  original: string
+  /** Where the converted text starts, and what it is. */
+  from: number
+  converted: string
 }
 
 /** Marks a change that came from the `value` prop, so it is not reported back as typing. */
@@ -114,6 +126,7 @@ export function ChordProEditor({
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
   const editableRef = useRef(new Compartment())
+  const [pasteNotice, setPasteNotice] = useState<PasteNotice | null>(null)
 
   useEffect(() => {
     const host = hostRef.current
@@ -166,8 +179,30 @@ export function ChordProEditor({
             autocapitalize: 'off',
           }),
           editableRef.current.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
+          // A chord sheet (chords on the line above the lyric) pasted here is converted on the spot.
+          EditorView.domEventHandlers({
+            paste(event, view) {
+              if (readOnlyRef.current) return false
+              const text = event.clipboardData?.getData('text/plain')
+              if (!text) return false
+              const result = convertChordsOverLyrics(text)
+              if (result.mergedLines === 0) return false
+              event.preventDefault()
+              const { from, to } = view.state.selection.main
+              view.dispatch({
+                changes: { from, to, insert: result.chordPro },
+                selection: { anchor: from + result.chordPro.length },
+                scrollIntoView: true,
+                userEvent: 'input.paste',
+              })
+              setPasteNotice({ lines: result.mergedLines + result.chordOnlyLines, original: text, from, converted: result.chordPro })
+              return true
+            },
+          }),
           EditorView.updateListener.of((update) => {
             if (!update.docChanged) return
+            // Typing after the paste settles it: the way back is for right after.
+            if (!update.transactions.some((tr) => tr.isUserEvent('input.paste'))) setPasteNotice(null)
             if (update.transactions.some((tr) => tr.annotation(External))) return
             onChangeRef.current(update.state.doc.toString())
           }),
@@ -209,15 +244,52 @@ export function ChordProEditor({
     viewRef.current?.dispatch({ effects: Relint.of(null) })
   }, [beatsPerBar])
 
+  /** Puts back what was on the clipboard, as it came. */
+  const undoConversion = () => {
+    const view = viewRef.current
+    const notice = pasteNotice
+    setPasteNotice(null)
+    if (!view || !notice) return
+    const end = notice.from + notice.converted.length
+    // Only while the pasted text is still there as it was inserted.
+    if (view.state.sliceDoc(notice.from, end) !== notice.converted) return
+    view.dispatch({
+      changes: { from: notice.from, to: end, insert: notice.original },
+      selection: { anchor: notice.from + notice.original.length },
+    })
+    view.focus()
+  }
+
   return (
-    <div
-      ref={hostRef}
-      className={cn(
-        'cm-chordpro overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700',
-        'text-slate-900 dark:text-white focus-within:ring-2 focus-within:ring-indigo-500',
-        readOnly ? 'bg-slate-50 dark:bg-[#151a2e]' : 'bg-white dark:bg-[#1a1f36]',
-        className
+    <>
+      {pasteNotice && (
+        <div
+          role="status"
+          className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-200"
+        >
+          <span>
+            Pegaste un cifrado con los acordes arriba de la letra: lo convertí ({pasteNotice.lines}{' '}
+            {pasteNotice.lines === 1 ? 'línea' : 'líneas'}).
+          </span>
+          <span className="flex shrink-0 gap-3">
+            <button type="button" onClick={undoConversion} className="font-semibold underline">
+              Dejar como estaba
+            </button>
+            <button type="button" onClick={() => setPasteNotice(null)} aria-label="Cerrar el aviso">
+              ×
+            </button>
+          </span>
+        </div>
       )}
-    />
+      <div
+        ref={hostRef}
+        className={cn(
+          'cm-chordpro overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700',
+          'text-slate-900 dark:text-white focus-within:ring-2 focus-within:ring-indigo-500',
+          readOnly ? 'bg-slate-50 dark:bg-[#151a2e]' : 'bg-white dark:bg-[#1a1f36]',
+          className
+        )}
+      />
+    </>
   )
 }
