@@ -41,6 +41,7 @@ import { PlayerAdjustments } from '~/components/player/PlayerAdjustments'
 import {
   PlayerSidePanel,
   PLAYER_SIDE_PANEL_OFFSET_CLASS,
+  PLAYER_SIDE_PANEL_WIDE_OFFSET_CLASS,
   PLAYER_SIDE_PANEL_SHEET_OFFSET_CLASS,
   type PlayerPanelTab
 } from '~/components/player/PlayerSidePanel'
@@ -122,6 +123,9 @@ export function SongPlayerContent({
   // change is visible (or audible) on it while being made.
   const [isPanelOpen, setIsPanelOpen] = useState(initialPanelTab !== undefined)
   const [panelTab, setPanelTab] = useState<PlayerPanelTab>(initialPanelTab ?? 'sound')
+  /** The song tab can take half the screen, to write the text with the song beside it. */
+  const [isPanelWideRequested, setIsPanelWideRequested] = useState(false)
+  const isPanelWide = isPanelWideRequested && panelTab === 'edit'
   const isPanelOpenRef = useRef(isPanelOpen)
   isPanelOpenRef.current = isPanelOpen
   const openPanel = useCallback((tab: PlayerPanelTab) => {
@@ -834,7 +838,10 @@ export function SongPlayerContent({
         // (autoscroll moves that container, not the window).
         'h-dvh overflow-hidden flex flex-col',
         isSetlistMode ? 'dark bg-[#05060b]' : 'bg-slate-50 dark:bg-[#101322]',
-        isPanelOpen && [PLAYER_SIDE_PANEL_OFFSET_CLASS, PLAYER_SIDE_PANEL_SHEET_OFFSET_CLASS]
+        isPanelOpen && [
+          isPanelWide ? PLAYER_SIDE_PANEL_WIDE_OFFSET_CLASS : PLAYER_SIDE_PANEL_OFFSET_CLASS,
+          PLAYER_SIDE_PANEL_SHEET_OFFSET_CLASS,
+        ]
       )}
       style={player.state.backgroundColor ? { backgroundColor: player.state.backgroundColor } : undefined}
     >
@@ -1264,6 +1271,8 @@ export function SongPlayerContent({
         tab={panelTab}
         onTabChange={setPanelTab}
         onClose={closePanel}
+        isWide={isPanelWide}
+        onToggleWide={() => setIsPanelWideRequested((wide) => !wide)}
         content={{
           view: (
             <PlayerAdjustments
@@ -1415,6 +1424,7 @@ export function SongPlayerContent({
               song={song}
               onSave={updateSong}
               isChordEditMode={player.state.isEditMode}
+              isWide={isPanelWide}
               onToggleChordEditMode={
                 player.state.showChords && !player.state.isPlaying ? player.toggleEditMode : undefined
               }

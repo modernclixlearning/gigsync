@@ -4,6 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { SongLiveEditor } from '../SongLiveEditor'
 import type { Song } from '~/types'
 
+// The code editor needs real layout; here it is a plain field with the same props.
+vi.mock('~/components/songs/ChordProEditor', () => ({
+  ChordProEditor: ({ id, ariaLabel, value, onChange, readOnly }: { id?: string; ariaLabel?: string; value: string; onChange: (v: string) => void; readOnly?: boolean }) => (
+    <textarea id={id} aria-label={ariaLabel} value={value} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} />
+  ),
+}))
+
 const SONG: Song = {
   id: 's1',
   title: 'And I Love Her',
@@ -28,7 +35,7 @@ describe('SongLiveEditor — ChordPro text', () => {
   it('starts read-only and "Editar" unlocks it', async () => {
     const user = userEvent.setup()
     renderEditor(SONG)
-    const textarea = screen.getByLabelText('Lyrics & Chords') as HTMLTextAreaElement
+    const textarea = (await screen.findByLabelText('Lyrics & Chords')) as HTMLTextAreaElement
     expect(textarea.readOnly).toBe(true)
 
     await user.click(screen.getByRole('button', { name: 'Editar texto' }))
@@ -39,14 +46,15 @@ describe('SongLiveEditor — ChordPro text', () => {
   it('saves what is typed once unlocked', async () => {
     const user = userEvent.setup()
     const { onSave } = renderEditor(SONG)
-    const textarea = screen.getByLabelText('Lyrics & Chords')
+    const textarea = await screen.findByLabelText('Lyrics & Chords')
     await user.click(screen.getByRole('button', { name: 'Editar texto' }))
     await user.type(textarea, ' [[Bb]sky')
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ lyrics: SONG.lyrics + ' [Bb]sky' }))
   })
 
-  it('follows chord edits made on the song, in real time', () => {
+  it('follows chord edits made on the song, in real time', async () => {
     const { rerender } = renderEditor(SONG)
+    await screen.findByLabelText('Lyrics & Chords')
     const edited = { ...SONG, lyrics: '[Gm]Bright are the stars [Bb]that shine' }
     rerender(<SongLiveEditor song={edited} onSave={vi.fn()} isChordEditMode />)
     expect((screen.getByLabelText('Lyrics & Chords') as HTMLTextAreaElement).value).toBe(edited.lyrics)

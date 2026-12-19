@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { Maximize2, Minimize2, X } from 'lucide-react'
 import { cn } from '~/lib/utils'
 
 /**
@@ -22,6 +22,9 @@ export const PLAYER_PANEL_TABS: { id: PlayerPanelTab; label: string }[] = [
  */
 export const PLAYER_SIDE_PANEL_WIDTH_CLASS = 'md:w-[400px] lg:w-[480px] 2xl:w-[680px]'
 export const PLAYER_SIDE_PANEL_OFFSET_CLASS = 'md:pr-[400px] lg:pr-[480px] 2xl:pr-[680px]'
+/** Half the screen, to write the song text with the song next to it (the "ampliar" button of the song tab). */
+export const PLAYER_SIDE_PANEL_WIDE_WIDTH_CLASS = 'md:w-1/2'
+export const PLAYER_SIDE_PANEL_WIDE_OFFSET_CLASS = 'md:pr-[50vw]'
 /** Height of the bottom sheet below `md:` — the player pads its bottom by the same amount. */
 export const PLAYER_SIDE_PANEL_SHEET_OFFSET_CLASS = 'max-md:pb-[55vh]'
 
@@ -30,6 +33,10 @@ interface PlayerSidePanelProps {
   tab: PlayerPanelTab
   onTabChange: (tab: PlayerPanelTab) => void
   onClose: () => void
+  /** Half-screen width (from `md:` up); only the song tab uses it. */
+  isWide?: boolean
+  /** Shows the button that switches between the normal and the wide panel. */
+  onToggleWide?: () => void
   /** Content per tab — only the active one is mounted. */
   content: Record<PlayerPanelTab, ReactNode>
 }
@@ -40,7 +47,15 @@ interface PlayerSidePanelProps {
  * on phones. Everything inside edits live state, so the song on screen
  * shows the result while you adjust it.
  */
-export function PlayerSidePanel({ isOpen, tab, onTabChange, onClose, content }: PlayerSidePanelProps) {
+export function PlayerSidePanel({
+  isOpen,
+  tab,
+  onTabChange,
+  onClose,
+  isWide = false,
+  onToggleWide,
+  content,
+}: PlayerSidePanelProps) {
   useEffect(() => {
     if (!isOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -64,7 +79,7 @@ export function PlayerSidePanel({ isOpen, tab, onTabChange, onClose, content }: 
         'inset-x-0 bottom-0 h-[55vh] rounded-t-2xl border-t',
         // Tablet/desktop: docked to the right, full height.
         'md:inset-x-auto md:right-0 md:top-0 md:h-auto md:rounded-none md:border-t-0 md:border-l',
-        PLAYER_SIDE_PANEL_WIDTH_CLASS
+        isWide ? PLAYER_SIDE_PANEL_WIDE_WIDTH_CLASS : PLAYER_SIDE_PANEL_WIDTH_CLASS
       )}
     >
       <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800">
@@ -87,6 +102,18 @@ export function PlayerSidePanel({ isOpen, tab, onTabChange, onClose, content }: 
             </button>
           ))}
         </div>
+        {onToggleWide && tab === 'edit' && (
+          <button
+            type="button"
+            onClick={onToggleWide}
+            aria-pressed={isWide}
+            aria-label={isWide ? 'Reducir el panel' : 'Ampliar el panel a media pantalla'}
+            title={isWide ? 'Reducir el panel' : 'Ampliar el panel a media pantalla'}
+            className="hidden md:block p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            {isWide ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}

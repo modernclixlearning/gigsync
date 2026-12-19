@@ -1,0 +1,89 @@
+import { describe, it, expect, vi, beforeAll } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { EditorView } from '@codemirror/view'
+import { ChordProEditor } from '../ChordProEditor'
+
+// jsdom has no layout: CodeMirror measures text through these.
+beforeAll(() => {
+  const emptyRects = () => Object.assign([], { item: () => null })
+  const rect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) })
+  Range.prototype.getClientRects = emptyRects as never
+  Range.prototype.getBoundingClientRect = rect as never
+  document.elementFromPoint = (() => null) as never
+})
+
+const viewOf = (container: HTMLElement) => EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!
+
+describe('ChordProEditor', () => {
+  it('shows the text, labelled for the field', () => {
+    render(<ChordProEditor id="song-lyrics" ariaLabel="Letra" value={'[Am]Hello\nworld'} onChange={vi.fn()} />)
+    const field = screen.getByLabelText('Letra')
+    expect(field).toHaveAttribute('id', 'song-lyrics')
+    expect(field).toHaveTextContent('[Am]Helloworld')
+  })
+
+  it('colours the chord and its beats', () => {
+    const { container } = render(<ChordProEditor value="[Am:2]Hello" onChange={vi.fn()} />)
+    expect(container.querySelector('.cm-cp-chord')).toHaveTextContent('Am')
+    expect(container.querySelector('.cm-cp-beats')).toHaveTextContent(':2')
+  })
+
+  it('reports what is typed', () => {
+    const onChange = vi.fn()
+    const { container } = render(<ChordProEditor value="Hello" onChange={onChange} />)
+    viewOf(container).dispatch({ changes: { from: 5, insert: ' [G]world' } })
+    expect(onChange).toHaveBeenCalledWith('Hello [G]world')
+  })
+
+  it('follows a new value from outside without reporting it back as typing', () => {
+    const onChange = vi.fn()
+    const { container, rerender } = render(<ChordProEditor value="one" onChange={onChange} />)
+    rerender(<ChordProEditor value="two" onChange={onChange} />)
+    expect(viewOf(container).state.doc.toString()).toBe('two')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('does not accept typing while read-only, and does again once unlocked', () => {
+    const { container, rerender } = render(<ChordProEditor ariaLabel="Letra" value="Hello" onChange={vi.fn()} readOnly />)
+    expect(container.querySelector('.cm-content')).toHaveAttribute('contenteditable', 'false')
+    rerender(<ChordProEditor ariaLabel="Letra" value="Hello" onChange={vi.fn()} readOnly={false} />)
+    expect(container.querySelector('.cm-content')).toHaveAttribute('contenteditable', 'true')
+  })
+
+  it('underlines a line that will not be understood and fixes it with one click', async () => {
+    const onChange = vi.fn()
+    const text = 'C#m | G#m | A#7 D#7 | G# |'
+    const { container } = render(<ChordProEditor value={text} onChange={onChange} />)
+    await waitFor(() => expect(container.querySelector('.cm-lintRange-error')).not.toBeNull(), { timeout: 3000 })
+    expect(container.querySelector('.cm-lintRange-error')).toHaveTextContent('A#7 D#7')
+
+    // The tooltip shows on hover; the editor keeps its diagnostics in state, so apply the action directly.
+    const { forEachDiagnostic } = await import('@codemirror/lint')
+    const view = viewOf(container)
+    let applied = false
+    forEachDiagnostic(view.state, (diagnostic, from, to) => {
+      const action = diagnostic.actions?.[0]
+      if (!action || applied) return
+      applied = true
+      action.apply(view, from, to)
+    })
+    expect(applied).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith('C#m | G#m | A#7 2 D#7 2 | G# |')
+  })
+
+  it('offers no fix while read-only', async () => {
+    const { container } = render(<ChordProEditor value="Am | A#7 D#7 |" onChange={vi.fn()} readOnly />)
+    await waitFor(() => expect(container.querySelector('.cm-lintRange-error')).not.toBeNull(), { timeout: 3000 })
+    const { forEachDiagnostic } = await import('@codemirror/lint')
+    const actions: number[] = []
+    forEachDiagnostic(viewOf(container).state, (diagnostic) => actions.push(diagnostic.actions?.length ?? 0))
+    expect(actions).toEqual([0])
+  })
+
+  it('says nothing about a song it understands', async () => {
+    const { container } = render(<ChordProEditor value={'[Intro | 4 bars]\nAm | G 2 | C | F |\n[Am:2]Hello'} onChange={vi.fn()} />)
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    expect(container.querySelector('.cm-lintRange')).toBeNull()
+    fireEvent.focus(container)
+  })
+})
