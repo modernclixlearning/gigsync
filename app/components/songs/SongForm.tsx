@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { cn } from '~/lib/utils'
 import { SongYouTubeField } from '~/components/songs/SongYouTubeField'
 import { TimeSignaturePicker } from '~/components/metronome/TimeSignaturePicker'
+import { parseTimeSignature } from '~/lib/timeline/utils'
 import type { CreateSongInput } from '~/types'
 
 interface SongFormProps {
@@ -15,7 +16,14 @@ interface SongFormProps {
    * (the player's side panel). Omit for an always-editable field.
    */
   lyricsLock?: { locked: boolean; onToggle: () => void }
+  /** Height of the lyrics editor. A fixed box by default; the player's wide panel makes it taller. */
+  lyricsHeightClass?: string
 }
+
+/** The code editor (CodeMirror) is a good chunk of code: it loads when the form shows, not with the page. */
+const ChordProEditor = lazy(() =>
+  import('~/components/songs/ChordProEditor').then((module) => ({ default: module.ChordProEditor }))
+)
 
 export const SONG_KEYS = [
   'C', 'Cm', 'C#', 'C#m', 
@@ -32,7 +40,8 @@ export function SongForm({
   onChange,
   onSubmit,
   submitLabel = 'Save',
-  lyricsLock
+  lyricsLock,
+  lyricsHeightClass = 'h-72'
 }: SongFormProps) {
   // Local state for tags input to allow typing commas
   const [tagsInput, setTagsInput] = useState(data.tags?.join(', ') ?? '')
@@ -260,27 +269,35 @@ export function SongForm({
             </button>
           )}
         </div>
-        <textarea
-          id="song-lyrics"
-          value={data.lyrics}
-          onChange={(e) => handleChange('lyrics', e.target.value)}
-          readOnly={lyricsLock?.locked}
-          placeholder="Enter lyrics with chords in brackets, e.g., [Am]Hello [G]World"
-          rows={12}
-          className={cn(
-            'w-full px-4 py-3 rounded-xl font-mono text-sm',
-            'border border-slate-200 dark:border-slate-700',
-            'text-slate-900 dark:text-white',
-            'placeholder:text-slate-400',
-            'focus:outline-none focus:ring-2 focus:ring-indigo-500',
-            'resize-y',
-            lyricsLock?.locked
-              ? 'bg-slate-50 dark:bg-[#151a2e] text-slate-600 dark:text-slate-300 cursor-default focus:ring-0'
-              : 'bg-white dark:bg-[#1a1f36]'
-          )}
-        />
+        <Suspense
+          fallback={
+            <textarea
+              value={data.lyrics}
+              readOnly
+              rows={12}
+              aria-label="Lyrics & Chords (cargando)"
+              className={cn(
+                'w-full px-4 py-3 rounded-xl font-mono text-sm',
+                'border border-slate-200 dark:border-slate-700',
+                'bg-slate-50 dark:bg-[#151a2e] text-slate-600 dark:text-slate-300',
+                lyricsHeightClass
+              )}
+            />
+          }
+        >
+          <ChordProEditor
+            id="song-lyrics"
+            ariaLabel="Lyrics & Chords"
+            value={data.lyrics ?? ''}
+            onChange={(lyrics) => handleChange('lyrics', lyrics)}
+            readOnly={lyricsLock?.locked}
+            beatsPerBar={parseTimeSignature(data.timeSignature ?? '4/4').beats}
+            placeholder="Enter lyrics with chords in brackets, e.g., [Am]Hello [G]World"
+            className={lyricsHeightClass}
+          />
+        </Suspense>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Use [Chord] notation for chords, e.g., [Am]Lyrics here[G]more lyrics
+          Use [Chord] notation for chords, e.g., [Am]Lyrics here[G]more lyrics. Lo que GigSync no entienda se subraya, con su corrección.
         </p>
       </div>
 

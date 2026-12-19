@@ -107,3 +107,33 @@ body {
   outline: 2px solid var(--color-primary-light);
   outline-offset: 2px;
 }
+
+/* ChordPro editor: one colour per kind of mark in the song text */
+.cm-chordpro .cm-cp-chord { color: #2563eb; font-weight: 600; }
+.cm-chordpro .cm-cp-nochord { color: #64748b; font-style: italic; font-weight: 600; }
+.cm-chordpro .cm-cp-beats { color: #b45309; }
+.cm-chordpro .cm-cp-pickup { color: #047857; font-weight: 600; }
+.cm-chordpro .cm-cp-bar { color: #94a3b8; }
+.cm-chordpro .cm-cp-bracket { color: #94a3b8; }
+.cm-chordpro .cm-cp-label { color: #64748b; font-style: italic; }
+.cm-chordpro .cm-cp-repeat { color: #b45309; font-weight: 600; }
+.cm-chordpro .cm-cp-section { color: #7c3aed; font-weight: 700; }
+.cm-chordpro .cm-cp-directive { color: #64748b; font-style: italic; }
+.dark .cm-chordpro .cm-cp-chord { color: #93c5fd; }
+.dark .cm-chordpro .cm-cp-nochord { color: #94a3b8; }
+.dark .cm-chordpro .cm-cp-beats { color: #fbbf24; }
+.dark .cm-chordpro .cm-cp-pickup { color: #6ee7b7; }
+.dark .cm-chordpro .cm-cp-bar,
+.dark .cm-chordpro .cm-cp-bracket { color: #64748b; }
+.dark .cm-chordpro .cm-cp-label,
+.dark .cm-chordpro .cm-cp-directive { color: #94a3b8; }
+.dark .cm-chordpro .cm-cp-repeat { color: #fbbf24; }
+.dark .cm-chordpro .cm-cp-section { color: #c4b5fd; }
+.dark .cm-chordpro .cm-activeLine { background: transparent; }
+.dark .cm-chordpro .cm-cursor { border-left-color: #fff; }
+.dark .cm-editor .cm-tooltip { background: #232948; color: #fff; border-color: #3b4270; }
+.dark .cm-tooltip-lint .cm-diagnosticAction { background: #4338ca; color: #fff; }
+
+/* The explanation of an underlined mistake wraps instead of running off the panel */
+.cm-editor .cm-tooltip { max-width: min(24rem, 90vw); }
+.cm-editor .cm-tooltip-lint .cm-diagnostic { white-space: normal; }

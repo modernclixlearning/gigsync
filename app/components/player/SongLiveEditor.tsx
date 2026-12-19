@@ -69,6 +69,8 @@ interface SongLiveEditorProps {
   onDelete?: () => void | Promise<void>
   /** Snap step (in beats) when stretching or splitting chords on the sheet. */
   chordGrid?: { value: number; onChange: (value: number) => void }
+  /** The panel takes half the screen: the song text gets a tall editor. */
+  isWide?: boolean
 }
 
 const CHORD_GRID_OPTIONS: { value: number; label: string }[] = [
@@ -100,6 +102,7 @@ export function SongLiveEditor({
   onToggleChordEditMode,
   onDelete,
   chordGrid,
+  isWide = false,
 }: SongLiveEditorProps) {
   const [draft, setDraft] = useState<CreateSongInput>(() => toFormData(song))
   /** The ChordPro text starts read-only; "Editar" unlocks it. */
@@ -311,6 +314,7 @@ export function SongLiveEditor({
         data={draft}
         onChange={handleChange}
         lyricsLock={{ locked: isLyricsLocked, onToggle: () => setIsLyricsLocked((locked) => !locked) }}
+        lyricsHeightClass={isWide ? 'h-[calc(100dvh-9rem)] min-h-72' : undefined}
       />
 
       <button type="button" onClick={() => setShowShare(true)} className={toolButtonClass}>

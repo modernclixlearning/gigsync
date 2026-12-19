@@ -59,6 +59,9 @@ const DIRECTIVE_MAP: Record<string, keyof ChordProDirectives> = {
   'c': 'comment',
 }
 
+/** The names a `{directive: value}` may have (the editor suggests the nearest one for a typo). */
+export const KNOWN_DIRECTIVES: string[] = Object.keys(DIRECTIVE_MAP)
+
 /**
  * Parse a ChordPro directive line
  * @example "{title: My Song}" → { key: 'title', value: 'My Song' }
