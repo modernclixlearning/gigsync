@@ -49,6 +49,9 @@ interface PasteNotice {
 /** Marks a change that came from the `value` prop, so it is not reported back as typing. */
 const External = Annotation.define<boolean>()
 
+const fontButtonClass =
+  'rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-[#1a1f36] dark:text-slate-200 dark:hover:bg-slate-800'
+
 /** Asks for the text to be checked again (the lock or the meter changed what a fix can do). */
 const Relint = StateEffect.define<null>()
 
@@ -94,8 +97,13 @@ const chordProColours = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations }
 )
 
+/** Sizes of the text, in px: the song is read from a stand, so it can go big. */
+const FONT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32]
+const DEFAULT_FONT_SIZE = 14
+const FONT_SIZE_STORAGE_KEY = 'gigsync:editor-font-size'
+
 const theme = EditorView.theme({
-  '&': { height: '100%', fontSize: '0.875rem' },
+  '&': { height: '100%', fontSize: 'var(--cm-font-size, 14px)' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': {
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
@@ -135,6 +143,25 @@ export function ChordProEditor({
   readOnlyRef.current = readOnly
   const editableRef = useRef(new Compartment())
   const [pasteNotice, setPasteNotice] = useState<PasteNotice | null>(null)
+  const [fontSize, setFontSize] = useState(DEFAULT_FONT_SIZE)
+
+  // The size is remembered across songs and sessions (read after mount: the server renders the default).
+  useEffect(() => {
+    const saved = Number(window.localStorage.getItem(FONT_SIZE_STORAGE_KEY))
+    if (FONT_SIZES.includes(saved)) setFontSize(saved)
+  }, [])
+
+  const changeFontSize = (direction: -1 | 1) => {
+    const index = FONT_SIZES.indexOf(fontSize)
+    const next = FONT_SIZES[Math.min(FONT_SIZES.length - 1, Math.max(0, index + direction))]
+    setFontSize(next)
+    window.localStorage.setItem(FONT_SIZE_STORAGE_KEY, String(next))
+  }
+
+  // The text got bigger or smaller: the editor measures its lines again.
+  useEffect(() => {
+    viewRef.current?.requestMeasure()
+  }, [fontSize])
 
   useEffect(() => {
     const host = hostRef.current
@@ -316,8 +343,9 @@ export function ChordProEditor({
 
   return (
     <>
-      {!readOnly && (
-        <div role="toolbar" aria-label="Insertar bloques" className="mb-1 flex flex-wrap gap-1">
+      <div className="mb-1 flex items-start justify-between gap-2">
+      {!readOnly ? (
+        <div role="toolbar" aria-label="Insertar bloques" className="flex flex-wrap gap-1">
           {BLOCK_BUTTONS.map((block) => (
             <button
               key={block.id}
@@ -332,7 +360,35 @@ export function ChordProEditor({
             </button>
           ))}
         </div>
+      ) : (
+        <span />
       )}
+        <div role="group" aria-label="Tamaño de la letra" className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => changeFontSize(-1)}
+            disabled={fontSize === FONT_SIZES[0]}
+            aria-label="Letra más chica"
+            title="Letra más chica"
+            className={fontButtonClass}
+          >
+            A−
+          </button>
+          <span aria-live="polite" className="w-9 text-center text-xs tabular-nums text-slate-500 dark:text-slate-400">
+            {fontSize} px
+          </span>
+          <button
+            type="button"
+            onClick={() => changeFontSize(1)}
+            disabled={fontSize === FONT_SIZES[FONT_SIZES.length - 1]}
+            aria-label="Letra más grande"
+            title="Letra más grande"
+            className={fontButtonClass}
+          >
+            A+
+          </button>
+        </div>
+      </div>
       {pasteNotice && (
         <div
           role="status"
@@ -354,6 +410,7 @@ export function ChordProEditor({
       )}
       <div
         ref={hostRef}
+        style={{ '--cm-font-size': `${fontSize}px` } as React.CSSProperties}
         className={cn(
           'cm-chordpro overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700',
           'text-slate-900 dark:text-white focus-within:ring-2 focus-within:ring-indigo-500',

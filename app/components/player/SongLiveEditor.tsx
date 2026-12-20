@@ -108,6 +108,8 @@ export function SongLiveEditor({
   /** The ChordPro text starts read-only; "Editar" unlocks it. */
   const [isLyricsLocked, setIsLyricsLocked] = useState(true)
   const [showShare, setShowShare] = useState(false)
+  /** The lyrics editor takes the whole panel, with the song's data and tools folded above it. */
+  const [isLyricsFocused, setIsLyricsFocused] = useState(false)
   const songRef = useRef(song)
   songRef.current = song
   const pendingRef = useRef<CreateSongInput | null>(null)
@@ -196,8 +198,8 @@ export function SongLiveEditor({
     if (onDelete && window.confirm(`¿Borrar «${song.title}»? No se puede deshacer.`)) void onDelete()
   }
 
-  return (
-    <div className="space-y-4">
+  const header = (
+    <>
       <div className="space-y-2 rounded-xl bg-slate-100 dark:bg-slate-800/60 px-3 py-2">
         <div className="flex items-center justify-between gap-3">
           <div className="text-sm">
@@ -309,14 +311,14 @@ export function SongLiveEditor({
       <p className="text-xs text-slate-500 dark:text-slate-400">
         Los cambios se guardan solos y se ven al instante en la canción.
       </p>
+    </>
+  )
 
-      <SongForm
-        data={draft}
-        onChange={handleChange}
-        lyricsLock={{ locked: isLyricsLocked, onToggle: () => setIsLyricsLocked((locked) => !locked) }}
-        lyricsHeightClass={isWide ? 'h-[calc(100dvh-9rem)] min-h-72' : undefined}
-      />
+  const lyricsLock = { locked: isLyricsLocked, onToggle: () => setIsLyricsLocked((locked) => !locked) }
+  const lyricsFocus = { focused: isLyricsFocused, onToggle: () => setIsLyricsFocused((focused) => !focused) }
 
+  const footer = (
+    <>
       <button type="button" onClick={() => setShowShare(true)} className={toolButtonClass}>
         <Share2 className="w-4 h-4" />
         Compartir canción (.gigsync / .mid)
@@ -333,6 +335,44 @@ export function SongLiveEditor({
           Borrar canción
         </button>
       )}
+    </>
+  )
+
+  // Folded away, everything but the lyrics: the editor gets the whole height of the panel, to write
+  // in it while the song is watched on the left.
+  if (isLyricsFocused) {
+    return (
+      <div className="flex h-full min-h-[28rem] flex-col gap-3">
+        <details className="rounded-xl bg-slate-100 px-3 py-2 dark:bg-slate-800/60">
+          <summary className="cursor-pointer text-sm font-medium">Datos de la canción y herramientas</summary>
+          <div className="space-y-4 pt-3">
+            {header}
+            <SongForm data={draft} onChange={handleChange} section="details" />
+            {footer}
+          </div>
+        </details>
+        <SongForm
+          data={draft}
+          onChange={handleChange}
+          section="lyrics"
+          lyricsLock={lyricsLock}
+          lyricsFocus={lyricsFocus}
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {header}
+      <SongForm
+        data={draft}
+        onChange={handleChange}
+        lyricsLock={lyricsLock}
+        lyricsFocus={lyricsFocus}
+        lyricsHeightClass={isWide ? 'h-[calc(100dvh-9rem)] min-h-72' : undefined}
+      />
+      {footer}
     </div>
   )
 }

@@ -146,3 +146,43 @@ describe('SongLiveEditor — tools in the panel', () => {
     expect(onChange).toHaveBeenCalledWith(0.5)
   })
 })
+
+describe('SongLiveEditor — the lyrics editor on the whole panel', () => {
+  it('keeps the form as it is, with a button to take the editor to the whole panel', async () => {
+    renderEditor(SONG)
+    await screen.findByLabelText('Lyrics & Chords')
+    expect(screen.getByPlaceholderText('Song title')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ampliar el editor a todo el panel' })).toHaveAttribute('aria-pressed', 'false')
+    expect(document.querySelector('details')).toBeNull()
+  })
+
+  it('folds the data and the tools away and leaves the editor alone, and goes back', async () => {
+    const user = userEvent.setup()
+    renderEditor(SONG)
+    await screen.findByLabelText('Lyrics & Chords')
+    await user.click(screen.getByRole('button', { name: 'Ampliar el editor a todo el panel' }))
+
+    const details = document.querySelector('details') as HTMLDetailsElement
+    expect(details).not.toBeNull()
+    expect(details.open).toBe(false)
+    // The song's data is inside the fold; the lyrics are outside it.
+    expect(within(details).getByPlaceholderText('Song title')).toBeInTheDocument()
+    expect(within(details).getByRole('button', { name: /Buscar letra/ })).toBeInTheDocument()
+    expect(details).not.toContainElement(screen.getByLabelText('Lyrics & Chords'))
+
+    await user.click(screen.getByRole('button', { name: 'Volver al formulario' }))
+    expect(document.querySelector('details')).toBeNull()
+    expect(screen.getByPlaceholderText('Song title')).toBeInTheDocument()
+  })
+
+  it('keeps what was typed and the unlocked state when it goes to the whole panel', async () => {
+    const user = userEvent.setup()
+    renderEditor(SONG)
+    await user.click(await screen.findByRole('button', { name: 'Editar texto' }))
+    await user.type(screen.getByLabelText('Lyrics & Chords'), '!')
+    await user.click(screen.getByRole('button', { name: 'Ampliar el editor a todo el panel' }))
+    const textarea = screen.getByLabelText('Lyrics & Chords') as HTMLTextAreaElement
+    expect(textarea.value).toBe(SONG.lyrics + '!')
+    expect(textarea.readOnly).toBe(false)
+  })
+})

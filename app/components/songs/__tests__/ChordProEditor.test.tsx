@@ -199,4 +199,37 @@ describe('ChordProEditor', () => {
       expect(screen.queryByRole("toolbar")).toBeNull()
     })
   })
+
+  describe("text size", () => {
+    const size = (container: HTMLElement) => (container.querySelector(".cm-chordpro") as HTMLElement).style.getPropertyValue("--cm-font-size")
+
+    it("starts at 14 px and goes up and down a step at a time", () => {
+      window.localStorage.removeItem("gigsync:editor-font-size")
+      const { container } = render(<ChordProEditor value="Hola" onChange={vi.fn()} />)
+      expect(size(container)).toBe("14px")
+      fireEvent.click(screen.getByRole("button", { name: "Letra más grande" }))
+      fireEvent.click(screen.getByRole("button", { name: "Letra más grande" }))
+      expect(size(container)).toBe("18px")
+      expect(screen.getByRole("group", { name: "Tamaño de la letra" })).toHaveTextContent("18 px")
+      fireEvent.click(screen.getByRole("button", { name: "Letra más chica" }))
+      expect(size(container)).toBe("16px")
+    })
+
+    it("remembers it for the next time", async () => {
+      window.localStorage.setItem("gigsync:editor-font-size", "24")
+      const { container } = render(<ChordProEditor value="Hola" onChange={vi.fn()} />)
+      await waitFor(() => expect(size(container)).toBe("24px"))
+      fireEvent.click(screen.getByRole("button", { name: "Letra más grande" }))
+      expect(window.localStorage.getItem("gigsync:editor-font-size")).toBe("28")
+      window.localStorage.removeItem("gigsync:editor-font-size")
+    })
+
+    it("stops at the ends, and is there even when the text is locked", () => {
+      window.localStorage.setItem("gigsync:editor-font-size", "12")
+      render(<ChordProEditor value="Hola" readOnly onChange={vi.fn()} />)
+      expect(screen.queryByRole("toolbar")).toBeNull()
+      expect(screen.getByRole("button", { name: "Letra más chica" })).toBeDisabled()
+      window.localStorage.removeItem("gigsync:editor-font-size")
+    })
+  })
 })
