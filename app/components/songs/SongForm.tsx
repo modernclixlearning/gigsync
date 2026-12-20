@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
+import { Maximize2, Minimize2 } from 'lucide-react'
 import { cn } from '~/lib/utils'
 import { SongYouTubeField } from '~/components/songs/SongYouTubeField'
 import { TimeSignaturePicker } from '~/components/metronome/TimeSignaturePicker'
@@ -18,6 +19,14 @@ interface SongFormProps {
   lyricsLock?: { locked: boolean; onToggle: () => void }
   /** Height of the lyrics editor. A fixed box by default; the player's wide panel makes it taller. */
   lyricsHeightClass?: string
+  /**
+   * Which part of the form to draw: everything (default), the song's data without the lyrics, or
+   * only the lyrics — which then fill the height of their container (the editor taking the whole
+   * side panel, with the data folded away).
+   */
+  section?: 'all' | 'details' | 'lyrics'
+  /** Adds the button that takes the lyrics editor to the whole panel (and back). */
+  lyricsFocus?: { focused: boolean; onToggle: () => void }
 }
 
 /** The code editor (CodeMirror) is a good chunk of code: it loads when the form shows, not with the page. */
@@ -41,8 +50,13 @@ export function SongForm({
   onSubmit,
   submitLabel = 'Save',
   lyricsLock,
-  lyricsHeightClass = 'h-72'
+  lyricsHeightClass = 'h-72',
+  section = 'all',
+  lyricsFocus
 }: SongFormProps) {
+  const showDetails = section !== 'lyrics'
+  const showLyrics = section !== 'details'
+  const focused = !!lyricsFocus?.focused && section === 'lyrics'
   // Local state for tags input to allow typing commas
   const [tagsInput, setTagsInput] = useState(data.tags?.join(', ') ?? '')
   // An invalid YouTube link blocks saving (it would otherwise be dropped silently).
@@ -66,7 +80,9 @@ export function SongForm({
   }
 
   return (
-    <div className="space-y-4">
+    <div className={section === 'lyrics' ? 'flex min-h-0 flex-1 flex-col' : 'space-y-4'}>
+      {showDetails && (
+      <>
       {/* Title */}
       <div>
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -247,12 +263,30 @@ export function SongForm({
         />
       </div>
 
+      </>
+      )}
+
       {/* Lyrics */}
-      <div>
+      {showLyrics && (
+      <div className={focused ? 'flex min-h-0 flex-1 flex-col' : undefined}>
         <div className="mb-1 flex items-center justify-between gap-2">
           <label htmlFor="song-lyrics" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
             Lyrics & Chords
           </label>
+          <div className="flex items-center gap-1.5">
+          {lyricsFocus && (
+            <button
+              type="button"
+              onClick={lyricsFocus.onToggle}
+              aria-pressed={lyricsFocus.focused}
+              aria-label={lyricsFocus.focused ? 'Volver al formulario' : 'Ampliar el editor a todo el panel'}
+              title={lyricsFocus.focused ? 'Volver al formulario' : 'Ampliar el editor a todo el panel'}
+              className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              {lyricsFocus.focused ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              {lyricsFocus.focused ? 'Reducir' : 'Ampliar'}
+            </button>
+          )}
           {lyricsLock && (
             <button
               type="button"
@@ -268,6 +302,7 @@ export function SongForm({
               {lyricsLock.locked ? 'Editar texto' : 'Listo'}
             </button>
           )}
+          </div>
         </div>
         <Suspense
           fallback={
@@ -294,14 +329,19 @@ export function SongForm({
             beatsPerBar={parseTimeSignature(data.timeSignature ?? '4/4').beats}
             songKey={data.key}
             placeholder="Enter lyrics with chords in brackets, e.g., [Am]Hello [G]World"
-            className={lyricsHeightClass}
+            className={focused ? 'min-h-0 flex-1' : lyricsHeightClass}
           />
         </Suspense>
+        {!focused && (
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           Use [Chord] notation for chords, e.g., [Am]Lyrics here[G]more lyrics. Lo que GigSync no entienda se subraya, con su corrección. Si pegás un cifrado con los acordes arriba de la letra, se convierte solo. Al escribir `[` se sugieren los acordes de la canción y de su tonalidad; los botones de arriba insertan estrofas, estribillos, partes instrumentales, levares y silencios.
         </p>
+        )}
       </div>
+      )}
 
+      {showDetails && (
+      <>
       {/* Notes */}
       <div>
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -349,6 +389,8 @@ export function SongForm({
         >
           {submitLabel}
         </button>
+      )}
+      </>
       )}
     </div>
   )
