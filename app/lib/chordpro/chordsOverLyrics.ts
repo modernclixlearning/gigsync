@@ -23,6 +23,8 @@
  * - The header lines of a cifrado are music or data, not lyrics: `Tono: Cm` becomes `{key: Cm}`,
  *   `Capo: 2` becomes `{capo: 2}` and `Intro: G7 Cm` (also Solo, Outro, Final, Interludio,
  *   Instrumental) becomes `[Intro | 2 bars]` with its bars `G7 | Cm |`.
+ * - Chords written in solfège (`RE`, `FA#7`, `SIm`, `MI/SOL#`, `SOL#7`) are translated to letters
+ *   (`D`, `F#7`, `Bm`, `E/G#`, `G#7`). A bare bass, `/MIb`, is the last chord with that bass.
  * - Bar-style lines that are already valid GigSync syntax (`Am | G | C |`),
  *   section headers (`[Verse]`, `[Coro]`) and blank lines are kept as-is.
  *
@@ -39,6 +41,35 @@ export interface ChordsOverLyricsResult {
   mergedLines: number
   /** Number of chord lines with no lyric below, emitted as bar lines. */
   chordOnlyLines: number
+}
+
+/** Solfège note names (always upper case, like a chord) and the letter each one is. */
+const SOLFEGE_LETTER: Record<string, string> = { DO: 'C', RE: 'D', MI: 'E', FA: 'F', SOL: 'G', LA: 'A', SI: 'B' }
+const SOLFEGE_NOTE = 'SOL|DO|RE|MI|FA|LA|SI'
+const SOLFEGE_CHORD = new RegExp(`^(${SOLFEGE_NOTE})([#b]?)(.*?)(?:/(?:(${SOLFEGE_NOTE})|([A-G]))([#b]?))?$`)
+const BARE_BASS = new RegExp(`^/(?:(${SOLFEGE_NOTE})|([A-G]))([#b]?)$`)
+
+/**
+ * The chord as GigSync writes it — letters — or null if the token is not a chord. Takes letters
+ * as they are and translates solfège (`SIm` → `Bm`, `MI/SOL#` → `E/G#`). A bare bass (`/MIb`)
+ * is `base` (the chord before it) over that bass; without a base it is not a chord.
+ */
+export function toLetterChord(token: string, base?: string): string | null {
+  if (isValidChord(token)) return token
+
+  const bare = token.match(BARE_BASS)
+  if (bare) {
+    if (!base) return null
+    const bass = (bare[1] ? SOLFEGE_LETTER[bare[1]] : bare[2]) + bare[3]
+    return `${base}/${bass}`
+  }
+
+  const match = token.match(SOLFEGE_CHORD)
+  if (!match) return null
+  const [, root, accidental, quality, bassSolfege, bassLetter, bassAccidental] = match
+  const bassNote = bassSolfege ? SOLFEGE_LETTER[bassSolfege] : bassLetter
+  const chord = `${SOLFEGE_LETTER[root]}${accidental}${quality}${bassNote ? `/${bassNote}${bassAccidental}` : ''}`
+  return isValidChord(chord) ? chord : null
 }
 
 interface ChordToken {
@@ -62,12 +93,13 @@ const TAG = /\s*\[([^\]]+)\]\s*(?:(\d+)\s*x|x\s*(\d+))?\s*$/i
 function splitTag(line: string): { main: string; tag: RepeatedTag | null } {
   const match = line.match(TAG)
   if (!match || match.index === undefined) return { main: line, tag: null }
-  const cells = match[1].split(/\s*(?:\/\/|\|)\s*/).map((cell) => cell.trim()).filter(Boolean)
+  const rawCells = match[1].split(/\s*(?:\/\/|\|)\s*/).map((cell) => cell.trim()).filter(Boolean)
+  const cells = rawCells.map((cell) => toLetterChord(cell))
   const repeatGiven = match[2] !== undefined || match[3] !== undefined
-  if (cells.length === 0 || !cells.every(isValidChord) || !(repeatGiven || cells.length > 1)) {
+  if (cells.length === 0 || cells.some((cell) => cell === null) || !(repeatGiven || cells.length > 1)) {
     return { main: line, tag: null }
   }
-  return { main: line.slice(0, match.index), tag: { chords: cells, repeat: parseInt(match[2] ?? match[3] ?? '1', 10) } }
+  return { main: line.slice(0, match.index), tag: { chords: cells as string[], repeat: parseInt(match[2] ?? match[3] ?? '1', 10) } }
 }
 
 /** The turnaround as an instrumental part: `[Instrumental]` and its bars, repeated. */
@@ -94,7 +126,8 @@ const PART_NAMES: Record<string, string> = {
 /** `Tono: Cm`, `Capo: 2` or `Intro: G7 Cm` as the lines they are in GigSync, or null for any other line. */
 function convertHeaderLine(trimmed: string): string[] | null {
   const key = trimmed.match(KEY_HEADER)
-  if (key && isValidChord(key[1])) return [`{key: ${key[1]}}`]
+  const keyChord = key ? toLetterChord(key[1]) : null
+  if (keyChord) return [`{key: ${keyChord}}`]
 
   const capo = trimmed.match(CAPO_HEADER)
   if (capo) return [`{capo: ${capo[1]}}`]
@@ -139,15 +172,18 @@ function normalizeLine(line: string): string {
  * If `line` is a whitespace-separated chord line ("G   D/F#  Em"), return its
  * chords with their columns; otherwise null.
  */
-export function parseChordLine(rawLine: string): ChordToken[] | null {
+export function parseChordLine(rawLine: string, previousChord?: string): ChordToken[] | null {
   const line = splitTag(rawLine).main
   const tokens: ChordToken[] = []
   const re = /\S+/g
   let match: RegExpExecArray | null
+  let base = previousChord
   while ((match = re.exec(line)) !== null) {
     const token = match[0]
-    if (isValidChord(token)) {
-      tokens.push({ chord: token, column: match.index })
+    const chord = toLetterChord(token, base)
+    if (chord) {
+      tokens.push({ chord, column: match.index })
+      base = chord.split('/')[0]
     } else if (!DECORATION_TOKEN.test(token)) {
       return null
     }
@@ -198,6 +234,7 @@ export function convertChordsOverLyrics(input: string): ChordsOverLyricsResult {
   const output: string[] = []
   let mergedLines = 0
   let chordOnlyLines = 0
+  let lastChord: string | undefined // a bare bass (`/MIb`) is this chord over that bass
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
@@ -221,7 +258,7 @@ export function convertChordsOverLyrics(input: string): ChordsOverLyricsResult {
     }
 
     const { main, tag } = splitTag(line)
-    const chords = parseChordLine(main)
+    const chords = parseChordLine(main, lastChord)
     if (!chords) {
       if (tag && !main.trim()) {
         // Only the turnaround on this line: `[G7 // Cm]2x`.
@@ -233,13 +270,15 @@ export function convertChordsOverLyrics(input: string): ChordsOverLyricsResult {
       continue
     }
 
+    lastChord = chords[chords.length - 1].chord.split('/')[0]
+
     const next = lines[i + 1]
     const nextIsLyric =
       next !== undefined &&
       next.trim() !== '' &&
       !isSectionHeader(next.trim()) &&
       !isBarLine(next.trim()) &&
-      parseChordLine(next) === null
+      parseChordLine(next, lastChord) === null
 
     if (nextIsLyric) {
       output.push(mergeChordsIntoLyric(chords, next))

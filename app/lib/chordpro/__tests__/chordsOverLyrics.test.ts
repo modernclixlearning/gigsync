@@ -277,3 +277,69 @@ describe('convertChordsOverLyrics — the header lines of a cifrado', () => {
     expect(convertChordsOverLyrics('Tono: Cm\nIntro: G7 Cm').mergedLines).toBe(0)
   })
 })
+
+describe('solfège notation (DO RE MI FA SOL LA SI)', () => {
+  it('reads a solfège chord line as the letter chords', () => {
+    expect(parseChordLine('RE   FA#7   SIm   SOL#7  DO#m  LA')?.map((c) => c.chord)).toEqual(['D', 'F#7', 'Bm', 'G#7', 'C#m', 'A'])
+  })
+
+  it('translates the slash chords and the flats', () => {
+    expect(parseChordLine('MI/SOL#  MIm/SOL  MIb  SOL/SI')?.map((c) => c.chord)).toEqual(['E/G#', 'Em/G', 'Eb', 'G/B'])
+  })
+
+  it('keeps letter chords as they are, mixed in the same line', () => {
+    expect(parseChordLine('RE  G  SIm  D/F#')?.map((c) => c.chord)).toEqual(['D', 'G', 'Bm', 'D/F#'])
+  })
+
+  it('takes a bare bass as the last chord over that bass', () => {
+    expect(parseChordLine('SI  /MIb  /RE  FA#7')?.map((c) => c.chord)).toEqual(['B', 'B/Eb', 'B/D', 'F#7'])
+  })
+
+  it('takes a bare bass from the chord of the line above', () => {
+    const converted = convertChordsOverLyrics(['     SI', 'Como recuerdo, barrio', '   /MIb      FA#7', 'aquellos tiempos de mi niñez'].join('\n'))
+    expect(converted.chordPro).toBe('Como [B]recuerdo, barrio\naqu[B/Eb]ellos tiem[F#7]pos de mi niñez')
+  })
+
+  it('does not take a bare bass when there is no chord before it', () => {
+    expect(parseChordLine('/MIb  RE')).toBeNull()
+  })
+
+  it('does not take words for chords', () => {
+    expect(parseChordLine('Si la mi')).toBeNull()
+    expect(parseChordLine('MIRA  SOLO')).toBeNull()
+    expect(parseChordLine('SIX  DOS')).toBeNull()
+  })
+
+  it('converts a whole sheet in solfège: merged lines, bar lines, turnaround and header', () => {
+    const converted = convertChordsOverLyrics(
+      [
+        'Tono: RE',
+        '',
+        'RE    FA7       SIm',
+        'MIm   SIm  FA#7 SIm',
+        '',
+        '            SI',
+        'Como recuerdo, barrio querido',
+        'MI/SOL#       SOL#7',
+        'Que triste es recordar',
+        'SIm   [FA#7 // SIm]2x',
+        'Me duele el corazón',
+      ].join('\n')
+    )
+    expect(converted.chordPro).toBe(
+      [
+        '{key: D}',
+        '',
+        'D | F7 | Bm |',
+        'Em | Bm | F#7 | Bm |',
+        '',
+        'Como recuerd[B]o, barrio querido',
+        '[E/G#]Que triste es [G#7]recordar',
+        '[Bm]Me duele el corazón',
+        '[Instrumental]',
+        'F#7 | Bm | x2',
+      ].join('\n')
+    )
+    expect(converted.mergedLines).toBe(3)
+  })
+})
